@@ -4,6 +4,7 @@ import json
 import math
 import os
 import time
+from io import BytesIO
 
 import numpy as np
 import requests
@@ -240,18 +241,23 @@ class OpenAIWrapper(BaseAPI):
                 if msg['type'] == 'text' and msg['value']:  # Skip empty string
                     content_list.append(dict(type='text', text=msg['value']))
                 elif msg['type'] == 'image':
-                    from PIL import Image
-                    img = Image.open(msg['value'])
+                    source = msg['value']
+                    if isinstance(source, str) and source.startswith('data:image/'):
+                        header, separator, encoded = source.partition(',')
+                        if not separator or not header.endswith(';base64'):
+                            raise ValueError('Expected a base64 image data URI.')
+                        source = BytesIO(base64.b64decode(encoded, validate=True))
                     target_size = math.inf
                     if self.img_size > 0:
                         target_size = self.img_size
                     if self.total_img_size > 0:
                         target_size = min(target_size, max(1, int(self.total_img_size / (image_num**0.5))))
                     target_size = -1 if math.isinf(target_size) else target_size
-                    fmt = 'JPEG' if self.convert_rgb or img.mode == 'CMYK' else 'PNG'
-                    b64 = encode_image_to_base64(
-                        img, target_size=target_size, fmt=fmt,
-                        max_file_size=self.max_file_size, convert_rgb=self.convert_rgb)
+                    with Image.open(source) as img:
+                        fmt = 'JPEG' if self.convert_rgb or img.mode == 'CMYK' else 'PNG'
+                        b64 = encode_image_to_base64(
+                            img, target_size=target_size, fmt=fmt,
+                            max_file_size=self.max_file_size, convert_rgb=self.convert_rgb)
                     img_struct = dict(url=f'data:{Image.MIME[fmt]};base64,{b64}', detail=self.img_detail)
                     content_list.append(dict(type='image_url', image_url=img_struct))
         else:
