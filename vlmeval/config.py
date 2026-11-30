@@ -16,6 +16,7 @@ VideoChat2_ROOT = None
 VideoChatGPT_ROOT = None
 PLLaVA_ROOT = None
 Vidi_ROOT = None  # the Vidi_7B folder of a clone of https://github.com/bytedance/vidi
+ETChat_ROOT = None  # a clone of https://github.com/PolyU-ChenLab/ETBench
 RBDash_ROOT = None
 VITA_ROOT = None
 LLAVA_V1_7B_MODEL_PTH = "Please set your local path to LLaVA-7B-v1.1 here, the model weight is obtained by merging LLaVA delta weight based on vicuna-7b-v1.1 in https://github.com/haotian-liu/LLaVA/blob/main/docs/MODEL_ZOO.md with vicuna-7b-v1.1. "
@@ -49,6 +50,7 @@ video_models = {
         vlm.PLLaVA, model_path="ermu2001/pllava-34b", dir_root=PLLaVA_ROOT
     ),
     "Vidi-7B": partial(vlm.Vidi, model_path="bytedance-research/Vidi-7B", root=Vidi_ROOT),
+    "ETChat-Phi3-Mini": partial(vlm.ETChat, model_path="PolyU-ChenLab/ETChat-Phi3-Mini-Stage-3", root=ETChat_ROOT),
 }
 
 ungrouped = {
@@ -139,6 +141,14 @@ o1_apis = {
 
 api_models = {
     # GPT
+    "GPT-Audio-1.5": partial(
+        api.GPTAudio,
+        model="gpt-audio-1.5",
+        temperature=0,
+        retry=5,
+        max_tokens=16384,
+        verbose=False,
+    ),
     "GPT4V": partial(
         api.GPT4V,
         model="gpt-4-1106-vision-preview",
@@ -325,7 +335,20 @@ api_models = {
         api.Gemini, model="gemini-2.0-flash-lite", temperature=0, retry=10
     ),
     "GeminiFlash2-5": partial(
-        api.Gemini, model="gemini-2.5-flash", temperature=0, retry=10
+        api.Gemini,
+        model="gemini-2.5-flash",
+        backend="genai",
+        audio_input=True,
+        temperature=0,
+        retry=10,
+    ),
+    "GeminiFlash3-6": partial(
+        api.Gemini,
+        model="gemini-3.6-flash",
+        backend="genai",
+        audio_input=True,
+        temperature=0,
+        retry=10,
     ),
     "GeminiPro2-5": partial(
         api.GPT4V,
