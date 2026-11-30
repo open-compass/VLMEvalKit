@@ -2137,6 +2137,11 @@ class MMVet(ImageBaseDataset):
     # It returns a DataFrame
     @classmethod
     def evaluate(self, eval_file, **judge_kwargs):
+        if judge_kwargs.get('model') == 'programmatic':
+            from .utils.mmvet_programmatic import evaluate_programmatic
+
+            return evaluate_programmatic(eval_file)
+
         from .utils.mmvet import MMVet_acc, MMVet_auxeval
 
         model = judge_kwargs['model']

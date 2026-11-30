@@ -204,6 +204,20 @@ Model performance may vary across different environments. As a result, you might
 
 Besides, if you encounter unexpected performance, we recommend first reviewing the local generation records (`{model}_{dataset}.xlsx`) or the evaluation records (`{model}_{dataset}_{judge_model}.xlsx`). This may help you better understand the evaluation outcomes and identify potential issues.
 
+## Run MM-Vet with programmatic scoring
+
+Use `--judge programmatic` with `MMVet` or `MMVet_Hard` to score predictions locally without a judge API.
+To score predictions from an earlier run, use the same `--work-dir` as that run.
+
+```bash
+python run.py --data MMVet --model <MODEL_NAME> --work-dir <WORK_DIR> --mode eval --reuse --judge programmatic
+```
+
+The scorer reports two percentages. `Acc` averages the per-question pass/fail decisions. `Score` averages partial
+credit. It uses normalized text and numeric matching, including `<AND>` and `<OR>` references, and content-word
+coverage for generation questions. It can miss paraphrases and credit contradictory answers that contain the
+reference words. Use the default LLM judge for standard MM-Vet results.
+
 ## Deploy a local language model as the judge / choice extractor
 The default setting mentioned above uses OpenAI's GPT as the judge LLM. However, you can also deploy a local judge LLM with [LMDeploy](https://github.com/InternLM/lmdeploy).
 
