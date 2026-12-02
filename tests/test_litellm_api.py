@@ -30,6 +30,10 @@ def _stub_vlmeval(monkeypatch):
     monkeypatch.setitem(sys.modules, 'vlmeval.smp', smp)
     vlmeval.smp = smp
 
+    api = types.ModuleType('vlmeval.api')
+    api.__path__ = ['vlmeval/api']
+    monkeypatch.setitem(sys.modules, 'vlmeval.api', api)
+
     base_spec = importlib.util.spec_from_file_location(
         'vlmeval.api.base',
         'vlmeval/api/base.py',

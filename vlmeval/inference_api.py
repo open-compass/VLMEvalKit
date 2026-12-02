@@ -8,13 +8,13 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field
 from enum import Enum
-from functools import partial
 from pathlib import Path
 from typing import Any, Dict, List, Literal
 
 import pandas as pd
 from tabulate import tabulate
 
+from vlmeval.api import telemetry
 from vlmeval.smp import dump, get_logger, load, load_prediction_file, upsert_dataset_status
 from vlmeval.smp.log import setup_subprocess_logger
 from vlmeval.utils.mp_util import (async_recv_process_message, async_wait_process,
@@ -107,7 +107,8 @@ def chat_mt(model, messages: List[dict], dataset_name: str) -> List[str]:
         utter = messages[2 * i]
         utter_stack.append(utter)
         try:
-            resp = model.chat(utter_stack, dataset=dataset_name)
+            with telemetry.context(stage=f'mt_turn_{i + 1}'):
+                resp = model.chat(utter_stack, dataset=dataset_name)
             utter_stack.append(dict(role='assistant', content=resp))
         except Exception as e:
             resp = FAIL_MSG + str(e)
@@ -219,6 +220,12 @@ class APIEvalPipeline:
         self.run_eval = run_eval
         self.debug = debug
         self.retry_failed = retry_failed
+        self.trace_writers = {
+            cfg.dataset_alias_name: telemetry.TraceWriter(
+                Path(cfg.work_dir) / f'{cfg.model_name}_{cfg.dataset_alias_name}_trace.jsonl')
+            for cfg in dataset_configs
+        } if telemetry.enabled else {}
+        self.usage_summaries = {}
         self.all_infer_done = False
 
         self.infer_executor = ThreadPoolExecutor(max_workers=concurrency)
@@ -477,6 +484,8 @@ class APIEvalPipeline:
                 # Save result file if not exists.
                 if not Path(cfg.result_file).exists():
                     self._save_final_result(dataset_alias_name)
+                if Path(cfg.result_file).exists():
+                    self._summarize_usage(dataset_alias_name)
                 self._create_symlinks(dataset_alias_name)
                 if cfg.eval_status == EvalStatus.Skipped:
                     self._upsert_dataset_status(
@@ -712,23 +721,23 @@ class APIEvalPipeline:
                 if not cfg.infer_start_time:
                     cfg.infer_start_time = start_time
 
-                # Select inference style according ot dataset type.
-                if task.dataset_type == "mt":
-                    output = await loop.run_in_executor(
-                        self.infer_executor,
-                        partial(chat_mt,
-                                model=model,
-                                messages=task.prompt_struct,
-                                dataset_name=task.dataset_name),
-                    )
-                else:
-                    def inference_call():
-                        return model.generate(
-                            message=task.prompt_struct,
-                            dataset=task.dataset_name
-                        )
+                def inference_call():
+                    if telemetry.enabled:
+                        telemetry.reset()
+                    try:
+                        with telemetry.context(
+                            index=str(task.sample_index), dataset=task.dataset_alias_name,
+                            stage='infer', collect=True,
+                        ):
+                            if task.dataset_type == 'mt':
+                                return chat_mt(model, task.prompt_struct, task.dataset_name)
+                            return model.generate(
+                                message=task.prompt_struct, dataset=task.dataset_name)
+                    finally:
+                        if telemetry.enabled:
+                            self.trace_writers[task.dataset_alias_name].write(telemetry.drain())
 
-                    output = await loop.run_in_executor(self.infer_executor, inference_call)
+                output = await loop.run_in_executor(self.infer_executor, inference_call)
 
                 inference_time = time.time() - start_time
 
@@ -756,7 +765,8 @@ class APIEvalPipeline:
 
                 # Save final result and create symlinks when all samples are done.
                 if cfg.processed == cfg.total_samples:
-                    self._save_final_result(task.dataset_alias_name)
+                    if self._save_final_result(task.dataset_alias_name):
+                        self._summarize_usage(task.dataset_alias_name)
                     self._create_symlinks(task.dataset_alias_name)
                     if cfg.eval_status == EvalStatus.Pending:
                         asyncio.create_task(self._trigger_eval(task.dataset_alias_name))
@@ -958,6 +968,14 @@ class APIEvalPipeline:
 
             await asyncio.sleep(1)
 
+    def _summarize_usage(self, dataset_alias_name):
+        writer = self.trace_writers.get(dataset_alias_name)
+        if writer is not None:
+            summary = telemetry.summarize(writer.path)
+            if summary is not None:
+                self.usage_summaries[dataset_alias_name] = summary
+                logger.info('[Usage %s] %s', dataset_alias_name, summary['totals'])
+
     def _log_snapshot(self):
         elapsed = time.time() - self.start_time
         lines = []
@@ -1004,6 +1022,8 @@ class APIEvalPipeline:
         table = tabulate(
             lines, [f"Elapsed: {elapsed:.0f}s", global_str], tablefmt='simple_outline')
         logger.info('\n' + table)
+        for name, summary in self.usage_summaries.items():
+            logger.info('[Usage %s] %s', name, summary['totals'])
 
     async def run(self):
         self.start_time = time.time()
