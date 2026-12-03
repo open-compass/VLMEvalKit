@@ -375,8 +375,6 @@ def LOCALIZE(fname, new_fname=None, convert_rgb=True):
 
     base_name = osp.basename(fname)
     dname = osp.splitext(base_name)[0]
-    if not convert_rgb:
-        dname += '_alpha'
 
     data = load(fname)
     data_new = localize_df(data, dname, convert_rgb=convert_rgb)
