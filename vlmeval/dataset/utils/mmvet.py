@@ -5,14 +5,21 @@ import pandas as pd
 
 from vlmeval.smp import load
 
+MMVET_IMAGE_TOKEN = '<image>'
+
 
 def build_mmvet_gpt4_prompt(line):
     question = line['question']
     gt = str(line['answer'])
     prediction = str(line['prediction'])
-    prompt = """
+    image_note = ''
+    if MMVET_IMAGE_TOKEN in question:
+        image_note = f'{MMVET_IMAGE_TOKEN} in the question indicates where an image is.\n'
+        if pd.isna(line['answer']):
+            gt = ''
+    prompt = f"""
 Compare the ground truth and prediction from AI models, to give a correctness score for the prediction.
-<AND> in the ground truth means it is totally right
+{image_note}<AND> in the ground truth means it is totally right
 only when all elements in the ground truth are present in the prediction,
 and <OR> means it is totally right when any one element in the ground truth is present in the prediction.
 The correctness score is 0.0 (totally wrong), 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, or 1.0 (totally right).
@@ -71,12 +78,16 @@ def MMVet_auxeval(model, line):
     return dict(log=log, score=0.0)
 
 
-def MMVet_acc(result_file):
+def MMVet_acc(result_file, extra_capabilities=(), separate_category_scores=False):
     data = load(result_file)
-    tot = defaultdict(lambda: 0)
-    score = defaultdict(lambda: 0)
+    tot = defaultdict(int)
+    score = defaultdict(int)
+    # MMVet v1 shares counters for individual capabilities and singleton categories.
+    category_tot = defaultdict(int) if separate_category_scores else tot
+    category_score = defaultdict(int) if separate_category_scores else score
     lt = len(data)
     cate2_list = []
+    cate_list = ['rec', 'ocr', 'know', 'gen', 'spat', 'math', *extra_capabilities]
     for i in range(lt):
         item = data.iloc[i]
         cate = item['category']
@@ -84,28 +95,33 @@ def MMVet_acc(result_file):
         if cate2 not in cate2_list:
             cate2_list.append(cate2)
         grade = float(item['score'])
-        cate_list = ['rec', 'ocr', 'know', 'gen', 'spat', 'math']
         for capa in cate_list:
             if capa in cate:
                 tot[capa] += 1
                 score[capa] += grade
         tot['Overall'] += 1
-        tot[cate2] += 1
+        category_tot[cate2] += 1
         score['Overall'] += grade
-        score[cate2] += grade
+        category_score[cate2] += grade
 
     res = defaultdict(list)
     res2 = defaultdict(list)
+    category_tot['Overall'] = tot['Overall']
+    category_score['Overall'] = score['Overall']
     cate_list.append('Overall')
     cate2_list.append('Overall')
     for k in cate_list:
+        if not tot[k]:
+            continue
         res['Category'].append(k)
         res['tot'].append(tot[k])
         res['acc'].append(score[k] / tot[k] * 100)
     for v in cate2_list:
+        if not category_tot[v]:
+            continue
         res2['Category'].append(v)
-        res2['tot'].append(tot[v])
-        res2['acc'].append(score[v] / tot[v] * 100)
+        res2['tot'].append(category_tot[v])
+        res2['acc'].append(category_score[v] / category_tot[v] * 100)
     res = pd.DataFrame(res)
     res2 = pd.DataFrame(res2)
     return res, res2
