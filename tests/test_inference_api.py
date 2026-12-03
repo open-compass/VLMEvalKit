@@ -30,6 +30,7 @@ def _load_inference_api():
     smp.dump = _dump
     smp.get_logger = lambda name: logging.getLogger(name)
     smp.load = _load
+    smp.load_prediction_file = _load
     smp.upsert_dataset_status = lambda *args, **kwargs: None
 
     smp_log = types.ModuleType('vlmeval.smp.log')
@@ -38,11 +39,15 @@ def _load_inference_api():
     utils = types.ModuleType('vlmeval.utils')
     utils.__path__ = ['vlmeval/utils']
 
+    api = types.ModuleType('vlmeval.api')
+    api.__path__ = ['vlmeval/api']
+
     modules = {
         'vlmeval': vlmeval,
         'vlmeval.smp': smp,
         'vlmeval.smp.log': smp_log,
         'vlmeval.utils': utils,
+        'vlmeval.api': api,
     }
     with mock.patch.dict(sys.modules, modules):
         mp_spec = importlib.util.spec_from_file_location(

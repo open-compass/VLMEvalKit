@@ -3,6 +3,7 @@ import json
 import requests
 
 from ..smp import get_logger
+from . import telemetry
 from .base import BaseAPI
 
 logger = get_logger(__name__)
@@ -47,6 +48,8 @@ def _collect_streaming_content(response, verbose=False):
             if verbose:
                 logger.warning(f'Invalid streaming chunk: {data[:120]}')
             continue
+        if telemetry.active() and isinstance(chunk.get('usage'), dict):
+            response._vlme_usage = chunk['usage']
         part = _parse_stream_chunk(chunk)
         if part:
             answer_parts.append(part)
@@ -180,10 +183,11 @@ class OpenAISDKWrapper(BaseAPI):
         if self.adapter is not None:
             payload = self.adapter.process_payload(payload, dataset=dataset)
 
-        response = requests.post(
+        response = telemetry.streaming_post(
+            requests.post,
             self.api_base,
+            payload,
             headers=headers,
-            data=json.dumps(payload),
             timeout=self.timeout * 1.1,
             stream=stream,
         )

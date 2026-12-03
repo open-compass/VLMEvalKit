@@ -51,6 +51,7 @@ if LOCAL_WORLD_SIZE > 1 and len(GPU_LIST):
     )
 
 
+from vlmeval.api import telemetry
 from vlmeval.config import supported_VLM
 from vlmeval.dataset import build_dataset
 from vlmeval.dataset.utils.repeat import wrap_dataset_runs
@@ -543,6 +544,10 @@ You can launch the evaluation by setting either --data and --model or --config.
     parser.add_argument('--api-nproc', type=int, default=32, help='Parallel API calling')
     parser.add_argument('--retry', type=int, default=6, help='retry numbers for API VLMs')
     parser.add_argument('--verbose', action='store_true')
+    parser.add_argument('--trace-usage', action='store_true',
+                        help='Save token usage and request timing of inference API calls beside '
+                             'prediction files (judge calls are not traced). '
+                             'Only takes effect with --api-mode; ignored (with a warning) otherwise.')
     parser.add_argument('--keep-failed', action='store_true',
                         help='Keep failed predictions as-is instead of retrying them.')
     parser.add_argument(
@@ -1294,6 +1299,14 @@ def run_api_mode(args):
         logger.warning('No valid datasets to evaluate.')
         return
 
+    if telemetry.enabled:
+        mt_datasets = [c.dataset_alias_name for c in dataset_configs if c.dataset_type == 'mt']
+        if mt_datasets:
+            # chat_inner truncation retries reuse the outer attempt number, so retries would be miscounted.
+            raise NotImplementedError(
+                f'Usage tracing (--trace-usage / VLME_TRACE_USAGE=1) does not support '
+                f'multi-turn datasets: {mt_datasets}')
+
     logger.info(f"Starting API Pipeline for model: {model_name}")
     logger.info(f"Total datasets: {len(dataset_configs)}")
 
@@ -1319,6 +1332,14 @@ def run_api_mode(args):
 
 def main():
     args = parse_args()
+    if args.api_mode:
+        if args.trace_usage:
+            telemetry.enable()
+    elif args.trace_usage or telemetry.enabled:
+        # Tracing covers API models in the async API pipeline only.
+        logger.warning('Usage tracing (--trace-usage / VLME_TRACE_USAGE=1) only works with '
+                       '--api-mode; it is disabled for this run.')
+        telemetry.disable()
     if args.api_mode:
         run_api_mode(args)
     else:

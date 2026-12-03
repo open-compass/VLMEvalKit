@@ -87,7 +87,7 @@ def build_judge(**kwargs):
         wrapper = getattr(vlmeval.api, model_class, None)
         if wrapper is None or not getattr(wrapper, 'is_api', False):
             raise ValueError(f'Judge model class `{model_class}` is not an API model wrapper in `vlmeval.api`')
-        model = wrapper(model_version, **kwargs)
+        model = wrapper(model=model_version, **kwargs)
     elif model in ['qwen-7b', 'qwen-72b', 'deepseek']:
         model = SiliconFlowAPI(model_version, **kwargs)
     elif model == 'llama31-8b':

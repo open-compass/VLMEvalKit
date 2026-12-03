@@ -12,6 +12,7 @@ from PIL import Image
 from vlmeval.smp import (encode_image_to_base64, get_logger, normalize_audio, parse_file,
                          resolve_media_source)
 from vlmeval.smp.audio import AudioDownloadError
+from . import telemetry
 from .base import BaseAPI
 from .openai_sdk import _apply_response_charset
 
@@ -50,6 +51,8 @@ def _collect_streaming_content(response, verbose=False):
             if verbose:
                 logger.warning(f'Invalid streaming chunk: {data[:120]}')
             continue
+        if telemetry.active() and isinstance(chunk.get('usage'), dict):
+            response._vlme_usage = chunk['usage']
         part = _parse_stream_chunk(chunk)
         if part:
             answer_parts.append(part)
@@ -320,10 +323,11 @@ class OpenAIWrapper(BaseAPI):
             proxies['https'] = os.getenv('https_proxy')
         proxies = proxies or None
 
-        response = requests.post(
+        response = telemetry.streaming_post(
+            requests.post,
             self.api_base,
+            payload,
             headers=headers,
-            data=json.dumps(payload),
             proxies=proxies,
             timeout=self.timeout * 1.1,
             stream=stream,
