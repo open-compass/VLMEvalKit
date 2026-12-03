@@ -199,6 +199,7 @@ class ImageBaseDataset(metaclass=ABCMeta):
         # the historical RGB/JPEG behavior can opt in by setting this to True.
         self.convert_to_rgb = self.get_convert_to_rgb(dataset)
 
+        self.meta_only = True
         data = self.load_data(dataset)
         data = restore_image_default_na(data)
         self.skip_noimg = skip_noimg
@@ -206,8 +207,6 @@ class ImageBaseDataset(metaclass=ABCMeta):
             data = data[~pd.isna(data['image'])]
 
         data['index'] = [str(x) for x in data['index']]
-
-        self.meta_only = True
 
         # The image field can store the base64 encoded image or another question index (for saving space)
         if 'image' in data:
@@ -321,14 +320,17 @@ class ImageBaseDataset(metaclass=ABCMeta):
                 download_file(url, data_path)
                 update_flag = True
 
+        data = load(data_path)
+        self.meta_only = 'image' not in data
+
         if file_size(data_path, 'GB') > 1:
             suffix = '_local.tsv' if self.convert_to_rgb else '_local_alpha.tsv'
             local_path = data_path.replace('.tsv', suffix)
             if not osp.exists(local_path) or os.environ.get('FORCE_LOCAL', None) or update_flag:
                 from ..tools import LOCALIZE
                 LOCALIZE(data_path, local_path, convert_rgb=self.convert_to_rgb)
-            data_path = local_path
-        return load(data_path)
+            data = load(local_path)
+        return data
 
     def dump_image(self, line):
         os.makedirs(self.img_root, exist_ok=True)
