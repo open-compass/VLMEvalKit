@@ -116,17 +116,17 @@ class Dynamath(ImageBaseDataset):
     DEFAULT_JUDGE_MODEL = 'gpt-4o-mini'
     # Keep the hosted TSV for backward compatibility. The regenerated variant
     # uses the PNG bytes from DynaMath/DynaMath@598c3c without RGB conversion.
+    # Source commit date (UTC): 2024-11-25; the official images are unchanged.
     SOURCE_COMMIT = '598c3c3d732422d29580e9ecf8f2a7928a068fdd'
-    SOURCE_TAG = SOURCE_COMMIT[:6]
     DATASET_URL = {
         'DynaMath': 'https://opencompass.openxlab.space/utils/VLMEval/DynaMath.tsv',
         'DynaMath_noprompt': 'https://opencompass.openxlab.space/utils/VLMEval/DynaMath.tsv',
-        f'DynaMath_{SOURCE_TAG}': 'https://opencompass.openxlab.space/utils/VLMEval/DynaMath_598c3c.tsv',
+        'DynaMath_rgba': 'https://opencompass.openxlab.space/utils/VLMEval/DynaMath_598c3c.tsv',
     }
     DATASET_MD5 = {
         'DynaMath': 'b8425ad9a7114571fc9366e013699494',
         'DynaMath_noprompt': 'b8425ad9a7114571fc9366e013699494',
-        f'DynaMath_{SOURCE_TAG}': 'bc07e9a07aea5e13218275c80fced98e',
+        'DynaMath_rgba': 'bc07e9a07aea5e13218275c80fced98e',
     }
     GUIDE = """
 ## Answer Instruction Please provide an answer to the question outlined above. Your response should adhere \
@@ -146,7 +146,7 @@ Example of expected JSON response format:
         super().__init__(dataset=dataset, **kwargs)
 
     def get_convert_to_rgb(self, dataset):
-        return dataset != f'DynaMath_{self.SOURCE_TAG}'
+        return dataset != 'DynaMath_rgba'
 
     # Given one data record, return the built prompt (a multi-modal message), can override
     def build_prompt(self, line):
