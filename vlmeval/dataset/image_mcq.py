@@ -501,7 +501,7 @@ class MedXpertQA_MM_test(ImageMCQDataset):
 class MMMUDataset(ImageMCQDataset):
 
     # Keep the original hosted TSVs for backward compatibility.
-    # The new *_20261005 entries point to regenerated TSVs built from
+    # The new *_20261005_rgba entries point to regenerated TSVs built from
     # MMMU/MMMU@876ce5cb130f7f7e290ce4d9984357737d4db5cf; their images are
     # stored as PNG so RGBA alpha is preserved.
     # Source commit date (UTC): 2026-10-05; includes official data updates.
@@ -509,22 +509,22 @@ class MMMUDataset(ImageMCQDataset):
         'MMMU_DEV_VAL': 'https://opencompass.openxlab.space/utils/VLMEval/MMMU_DEV_VAL.tsv',
         'MMMU_TEST': 'https://opencompass.openxlab.space/utils/VLMEval/MMMU_TEST.tsv',
         # MMMU/MMMU@876ce5cb130f7f7e290ce4d9984357737d4db5cf
-        'MMMU_DEV_VAL_20261005':
+        'MMMU_DEV_VAL_20261005_rgba':
         'https://opencompass.openxlab.space/utils/VLMEval/MMMU_DEV_VAL_876ce5.tsv',
         # MMMU/MMMU@876ce5cb130f7f7e290ce4d9984357737d4db5cf
-        'MMMU_TEST_20261005':
+        'MMMU_TEST_20261005_rgba':
         'https://opencompass.openxlab.space/utils/VLMEval/MMMU_TEST_876ce5.tsv',
     }
 
     DATASET_MD5 = {
         'MMMU_DEV_VAL': '585e8ad75e73f75dcad265dfd0417d64',
         'MMMU_TEST': 'c19875d11a2d348d07e5eb4bdf33166d',
-        'MMMU_DEV_VAL_20261005': 'b3d313cd9dfefe438fdfcfa643daac96',
-        'MMMU_TEST_20261005': '60e7b18a7a947272b35e9f2b05a559df',
+        'MMMU_DEV_VAL_20261005_rgba': 'b3d313cd9dfefe438fdfcfa643daac96',
+        'MMMU_TEST_20261005_rgba': '60e7b18a7a947272b35e9f2b05a559df',
     }
 
     def get_convert_to_rgb(self, dataset):
-        regenerated = ('MMMU_TEST_20261005', 'MMMU_DEV_VAL_20261005')
+        regenerated = ('MMMU_TEST_20261005_rgba', 'MMMU_DEV_VAL_20261005_rgba')
         # The regenerated MMMU TSVs store original PNG images and preserve alpha;
         # the hosted MMMU_DEV_VAL/MMMU_TEST entries remain the legacy RGB baseline.
         return dataset not in regenerated

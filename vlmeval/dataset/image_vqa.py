@@ -2140,11 +2140,6 @@ class VGRPBench(ImageBaseDataset):
         return ret
 
 
-# Source commit date (UTC): 2024-05-31; the official images are unchanged.
-MMVET_ALPHA_TSV = 'https://opencompass.openxlab.space/utils/VLMEval/MMVet_2df561.tsv'
-MMVET_ALPHA_MD5 = '2e91f6fc15288ce4b67c913fafbf8d2c'
-
-
 class MMVet(ImageBaseDataset):
     TYPE = 'VQA'
 
@@ -2155,13 +2150,14 @@ class MMVet(ImageBaseDataset):
         'https://opencompass.openxlab.space/utils/VLMEval/MMVet.tsv',
         'MMVet_Hard':
         'https://opencompass.openxlab.space/utils/VLMEval/MMVet_Hard.tsv',
+        # Source commit date (UTC): 2024-05-31; the official images are unchanged.
         # yuweihao/MM-Vet_data@2df56155a024929e29ebc01efe288d67eca17f62
-        'MMVet_rgba': MMVET_ALPHA_TSV,
+        'MMVet_rgba': 'https://opencompass.openxlab.space/utils/VLMEval/MMVet_2df561.tsv',
     }
     DATASET_MD5 = {
         'MMVet': '748aa6d4aa9d4de798306a63718455e3',
         'MMVet_Hard': '63a598819a936a2e77c410a78a21ff16',
-        'MMVet_rgba': MMVET_ALPHA_MD5,
+        'MMVet_rgba': '2e91f6fc15288ce4b67c913fafbf8d2c',
     }
 
     def get_convert_to_rgb(self, dataset):
