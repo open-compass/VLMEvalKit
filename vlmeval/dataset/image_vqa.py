@@ -610,9 +610,6 @@ class OCRBench(ImageBaseDataset):
         return final_score_dict
 
 
-MATHVISTA_SOURCE_COMMIT = '2b6ad69445fbb5695c9b165475e8decdbeb97747'
-
-
 class MathVista(ImageBaseDataset):
     TYPE = 'VQA'
 
@@ -624,6 +621,7 @@ class MathVista(ImageBaseDataset):
     DATASET_URL = {
         'MathVista_MINI':
         'https://opencompass.openxlab.space/utils/VLMEval/MathVista_MINI.tsv',
+        # AI4Math/MathVista@2b6ad69445fbb5695c9b165475e8decdbeb97747
         'MathVista_MINI_rgba':
         'https://opencompass.openxlab.space/utils/VLMEval/MathVista_MINI_2b6ad6.tsv',
     }
@@ -631,9 +629,6 @@ class MathVista(ImageBaseDataset):
         'MathVista_MINI': 'f199b98e178e5a2a20e7048f5dcb0464',
         'MathVista_MINI_rgba': 'd5f6f330680fc41d8f8c583838a2ac41',
     }
-
-    def __init__(self, dataset='MathVista_MINI', **kwargs):
-        super().__init__(dataset=dataset, **kwargs)
 
     def get_convert_to_rgb(self, dataset):
         return dataset != 'MathVista_MINI_rgba'
@@ -759,9 +754,6 @@ class MathVista(ImageBaseDataset):
         return score
 
 
-MATHVERSE_SOURCE_COMMIT = '3bc86196678bad115a923d2851c6821dbe235939'
-
-
 class MathVerse(ImageBaseDataset):
     TYPE = 'VQA'
 
@@ -785,6 +777,7 @@ class MathVerse(ImageBaseDataset):
         # Keep the hosted TSVs for backward compatibility. This variant preserves
         # the official encoded image bytes and uses a fresh image root.
         # Source commit date (UTC): 2025-05-15; the official images are unchanged.
+        # AI4Math/MathVerse@3bc86196678bad115a923d2851c6821dbe235939
         'MathVerse_MINI_rgba':
         'https://opencompass.openxlab.space/utils/VLMEval/MathVerse_3bc861.tsv',
     }
@@ -798,12 +791,6 @@ class MathVerse(ImageBaseDataset):
         'MathVerse_MINI_Text_Dominant': '4f5cd2fa6630ea00bb11d6fde1f6fe6a',
         'MathVerse_MINI_rgba': 'a3fc7c5db7caf86cc59e2359ec46d80f',
     }
-
-    def __init__(self, dataset='MathVerse_MINI', **kwargs):
-        super().__init__(dataset=dataset, **kwargs)
-        if self.dataset_name == 'MathVerse_MINI_rgba':
-            self.img_root = osp.join(
-                LMUDataRoot(), 'images', 'MathVerse_MINI_rgba')
 
     def get_convert_to_rgb(self, dataset):
         return dataset != 'MathVerse_MINI_rgba'
@@ -2154,7 +2141,6 @@ class VGRPBench(ImageBaseDataset):
 
 
 # Source commit date (UTC): 2024-05-31; the official images are unchanged.
-MMVET_SOURCE_COMMIT = '2df56155a024929e29ebc01efe288d67eca17f62'
 MMVET_ALPHA_TSV = 'https://opencompass.openxlab.space/utils/VLMEval/MMVet_2df561.tsv'
 MMVET_ALPHA_MD5 = '2e91f6fc15288ce4b67c913fafbf8d2c'
 
@@ -2169,6 +2155,7 @@ class MMVet(ImageBaseDataset):
         'https://opencompass.openxlab.space/utils/VLMEval/MMVet.tsv',
         'MMVet_Hard':
         'https://opencompass.openxlab.space/utils/VLMEval/MMVet_Hard.tsv',
+        # yuweihao/MM-Vet_data@2df56155a024929e29ebc01efe288d67eca17f62
         'MMVet_rgba': MMVET_ALPHA_TSV,
     }
     DATASET_MD5 = {

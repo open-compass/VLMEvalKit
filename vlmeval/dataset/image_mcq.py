@@ -498,9 +498,6 @@ class MedXpertQA_MM_test(ImageMCQDataset):
     }
 
 
-MMMU_SOURCE_COMMIT = '876ce5cb130f7f7e290ce4d9984357737d4db5cf'
-
-
 class MMMUDataset(ImageMCQDataset):
 
     # Keep the original hosted TSVs for backward compatibility.
@@ -511,8 +508,10 @@ class MMMUDataset(ImageMCQDataset):
     DATASET_URL = {
         'MMMU_DEV_VAL': 'https://opencompass.openxlab.space/utils/VLMEval/MMMU_DEV_VAL.tsv',
         'MMMU_TEST': 'https://opencompass.openxlab.space/utils/VLMEval/MMMU_TEST.tsv',
+        # MMMU/MMMU@876ce5cb130f7f7e290ce4d9984357737d4db5cf
         'MMMU_DEV_VAL_20261005':
         'https://opencompass.openxlab.space/utils/VLMEval/MMMU_DEV_VAL_876ce5.tsv',
+        # MMMU/MMMU@876ce5cb130f7f7e290ce4d9984357737d4db5cf
         'MMMU_TEST_20261005':
         'https://opencompass.openxlab.space/utils/VLMEval/MMMU_TEST_876ce5.tsv',
     }
@@ -579,7 +578,6 @@ class MMMUProDataset(MMMUDataset):
     # The "_rgba" entry keeps the official
     # image bytes/modes (alpha preserved). MMMU_Pro_V is not regenerated because
     # its official images contain no transparent pixels.
-    SOURCE_COMMIT = '0d7426df4ccb3d8704a992fe6850abee7c262127'
     RGBA_DATASETS = (
         'MMMU_Pro_10c_20261005_rgba',
     )
@@ -589,6 +587,7 @@ class MMMUProDataset(MMMUDataset):
         'MMMU_Pro_10c_COT': 'https://opencompass.openxlab.space/utils/VLMEval/MMMU_Pro_10c.tsv',
         'MMMU_Pro_V': 'https://opencompass.openxlab.space/utils/VLMEval/MMMU_Pro_V.tsv',
         'MMMU_Pro_V_COT': 'https://opencompass.openxlab.space/utils/VLMEval/MMMU_Pro_V.tsv',
+        # MMMU/MMMU@0d7426df4ccb3d8704a992fe6850abee7c262127
         'MMMU_Pro_10c_20261005_rgba':
         'https://opencompass.openxlab.space/utils/VLMEval/MMMU_Pro_10c_0d7426_rgba.tsv',
     }

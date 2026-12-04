@@ -117,10 +117,10 @@ class Dynamath(ImageBaseDataset):
     # Keep the hosted TSV for backward compatibility. The regenerated variant
     # uses the PNG bytes from DynaMath/DynaMath@598c3c without RGB conversion.
     # Source commit date (UTC): 2024-11-25; the official images are unchanged.
-    SOURCE_COMMIT = '598c3c3d732422d29580e9ecf8f2a7928a068fdd'
     DATASET_URL = {
         'DynaMath': 'https://opencompass.openxlab.space/utils/VLMEval/DynaMath.tsv',
         'DynaMath_noprompt': 'https://opencompass.openxlab.space/utils/VLMEval/DynaMath.tsv',
+        # DynaMath/DynaMath@598c3c3d732422d29580e9ecf8f2a7928a068fdd
         'DynaMath_rgba': 'https://opencompass.openxlab.space/utils/VLMEval/DynaMath_598c3c.tsv',
     }
     DATASET_MD5 = {
@@ -141,9 +141,6 @@ Example of expected JSON response format:
         "short answer": "[Concise Answer]"
     }
     TEXT_EXAMPLE = json.dumps(EXAMPLE, indent=4)
-
-    def __init__(self, dataset='DynaMath', **kwargs):
-        super().__init__(dataset=dataset, **kwargs)
 
     def get_convert_to_rgb(self, dataset):
         return dataset != 'DynaMath_rgba'
