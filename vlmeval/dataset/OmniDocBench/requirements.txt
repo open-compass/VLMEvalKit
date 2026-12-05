@@ -6,6 +6,7 @@ func_timeout
 jmespath
 Levenshtein
 lxml
+lynxteds
 nltk
 pylatexenc
 qwen_vl_utils

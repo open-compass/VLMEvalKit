@@ -21,6 +21,12 @@ from .Ocrbench_v2.vqa_metric import (cn_math_expression_evaluation, cn_vqa_evalu
                                      counting_evaluation, math_expression_evaluation,
                                      vqa_evaluation, vqa_evaluation_case_sensitive)
 
+try:
+    # The same TEDS scores from a compiled kernel; the TEDS imported above is used when lynxteds is not installed.
+    from lynxteds import TEDS  # noqa: F811
+except ImportError:
+    pass
+
 
 def is_nan_value(value):
     if value is None:

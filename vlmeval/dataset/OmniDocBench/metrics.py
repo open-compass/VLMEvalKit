@@ -454,6 +454,13 @@ class TableTree(Tree):
         return "{{{}}}".format(result)
 
 
+try:
+    # The same TEDS scores from a compiled kernel; the class above is used when lynxteds is not installed.
+    from lynxteds import TEDS  # noqa: F811
+except ImportError:
+    pass
+
+
 class recogition_end2end_base_dataset():
     def __init__(self, samples):
         img_id = 0
