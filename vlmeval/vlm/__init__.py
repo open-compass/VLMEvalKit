@@ -82,6 +82,7 @@ from .slime import SliME
 from .smolvlm import SmolVLM, SmolVLM2
 from .spatial_mllm import SpatialMLLM
 from .thyme import Thyme
+from .tinymedvlm import TinyMedVLMChat
 from .transcore_m import TransCoreM
 from .treevgr import TreeVGR
 from .ursa import UrsaChat
