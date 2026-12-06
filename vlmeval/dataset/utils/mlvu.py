@@ -178,12 +178,13 @@ def MLVU_OpenEnded_extract(gpt_generate_data, org_data):
     return org_data
 
 
-def get_dimension_rating(data_path):
+def get_dimension_rating(data_path, *, mcq=False):
     data = load(data_path)
     result_dict = {}
     for idx, item in data.iterrows():
         if item['task_type'] not in result_dict:
             result_dict[item['task_type']] = [0, 0]
-        result_dict[item['task_type']][0] += int(item['score'])
+        score = item['score']
+        result_dict[item['task_type']][0] += int(score == 1) if mcq else int(score)
         result_dict[item['task_type']][1] += 1
     return result_dict
