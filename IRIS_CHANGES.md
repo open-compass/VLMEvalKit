@@ -12,6 +12,7 @@ that every other changed path is listed below (as a backticked path).
 | Path | Change | Reason |
 |---|---|---|
 | `.gitignore` | `/tests/` → `/tests/*` + `!/tests/iris/` | upstream ignores all of `tests/`, which would silently drop `tests/iris` from commits |
+| `vlmeval/vlm/internvl/internvl_chat.py` | `__init__` (l.212, l.219): opt-in `output_hidden_layers` kwarg, attaches `vlmeval.iris.hidden` recorder; `generate_inner` (l.473): resets recorder per item. All guarded by `is not None`, so default behaviour is unchanged | sparse guards need last-token hidden states |
 | `NOTICE` | new file (not present upstream) | Apache-2.0 §4: state RAD's modifications |
 
 ## Environment findings (Task 1, Step 5)
@@ -25,3 +26,12 @@ Measured on Linux, Python 3.11.18 (conda), `torch 2.15.0+cpu`, no GPU.
   - `requirements.txt` pulls `torchvision` from PyPI (CUDA build) which breaks against CPU torch (`operator torchvision::nms does not exist`); fix: reinstall `torchvision` from the CPU index.
   - `rouge_score` is imported at `vlmeval/dataset/utils/mmlongbench_metrics.py:15` but `requirements.txt` lists `rouge`; install `rouge_score` explicitly.
 - Consequence for CI (Decision 3, chosen = CPU torch wheel): CI must install CPU `torch` + CPU `torchvision` first, then the requirements minus `polygon3`, plus `rouge_score`.
+
+## Task 4 finding: where the InternVL LM forward runs
+
+`InternVLChat.generate_inner` (`internvl_chat.py:472`) calls the HF remote-code model's `chat(...)`
+(`self.model.chat`, trust_remote_code), which runs the language-model forward outside this repo. So no
+line in the VLMEvalKit file wraps the forward; the hook is instead registered with
+`register_forward_hook` on `self.model.language_model.model.layers[i]` (`vlmeval/iris/hidden.py`).
+Layer count and width come from `model.config.llm_config`. Real-weights confirmation is the `slow` test
+(`tests/iris/test_hidden_states_slow.py`); attribute names there remain UNVERIFIED until it runs.
