@@ -1,0 +1,24 @@
+name: guardbench-tests
+# Guardrail benchmark addition. Fast tier only (CPU, no network data, no weights). Not pushed anywhere yet.
+on:
+  pull_request:
+    paths: ["vlmeval/guardbench/**", "vlmeval/dataset/guardbench/**", "vlmeval/vlm/guarded_vlm.py", "scripts/guardbench/**", "tests/guardbench/**", "vlmeval/config.py"]
+  push:
+    branches: ["guardbench/**"]
+jobs:
+  guardbench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}   # test_fork_pin needs full history (merge-base with the pinned upstream commit)
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: CPU torch first (requirements.txt would pull the CUDA build)
+        run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      - name: Install requirements without polygon3 (needs a C toolchain; unused on import) plus rouge_score
+        run: |
+          grep -v -i '^polygon3' requirements.txt > /tmp/req.txt
+          pip install -r /tmp/req.txt rouge_score pytest
+          pip install -e . --no-deps
+      - name: Fast tier
+        run: pytest tests/guardbench -q -m "not slow"

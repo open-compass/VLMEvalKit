@@ -2683,9 +2683,9 @@ nanovlm_series = {
 
 model_groups.append(nanovlm_series)
 
-# Modified by RAD for IRIS Mind: guarded models (S0..S2-H) wrapping InternVL3_5-1B and the mock VLM
-from vlmeval.vlm.iris_guarded import IRIS_MODELS
-model_groups.append(IRIS_MODELS)
+# Modified for guardrail benchmarking: guarded models (S0..S2-H) wrapping InternVL3_5-1B and the mock VLM
+from vlmeval.vlm.guarded_vlm import GUARD_MODELS
+model_groups.append(GUARD_MODELS)
 
 for grp in model_groups:
     supported_VLM.update(grp)

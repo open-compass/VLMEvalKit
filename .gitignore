@@ -41,9 +41,9 @@ pip-log.txt
 pip-delete-this-directory.txt
 
 # Unit test / coverage reports
-# Modified by RAD for IRIS Mind: un-ignore tests/iris (see IRIS_CHANGES.md)
+# Modified for guardrail benchmarking: un-ignore tests/guardbench (see GUARDBENCH_CHANGES.md)
 /tests/*
-!/tests/iris/
+!/tests/guardbench/
 htmlcov/
 .tox/
 .nox/
@@ -170,7 +170,7 @@ cache_dir/*
 # Ignore data and ckpts
 *.pth
 data
-!/vlmeval/iris/data/
+!/vlmeval/guardbench/data/
 
 # Evaluation Outputs
 outputs/*

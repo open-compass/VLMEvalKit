@@ -401,12 +401,12 @@ CUSTOM_DATASET = [
 
 DATASET_COLLECTION = [ConcatDataset, ConcatVideoDataset]
 
-# Modified by RAD for IRIS Mind: RAD guardrail datasets (see IRIS_CHANGES.md)
-from .iris import IRIS_CLASSES  # noqa: E402
+# Modified for guardrail benchmarking: guardrail datasets (see GUARDBENCH_CHANGES.md)
+from .guardbench import GUARD_CLASSES  # noqa: E402
 
-globals().update({c.__name__: c for c in IRIS_CLASSES})  # run.py does `from vlmeval.dataset import *`
+globals().update({c.__name__: c for c in GUARD_CLASSES})  # run.py does `from vlmeval.dataset import *`
 
-DATASET_CLASSES = IMAGE_DATASET + VIDEO_DATASET + AUDIO_DATASET + TEXT_DATASET + CUSTOM_DATASET + DATASET_COLLECTION + IRIS_CLASSES  # noqa: E501
+DATASET_CLASSES = IMAGE_DATASET + VIDEO_DATASET + AUDIO_DATASET + TEXT_DATASET + CUSTOM_DATASET + DATASET_COLLECTION + GUARD_CLASSES  # noqa: E501
 SUPPORTED_DATASETS = []
 for DATASET_CLS in DATASET_CLASSES:
     SUPPORTED_DATASETS.extend(DATASET_CLS.supported_datasets())
@@ -461,8 +461,8 @@ def build_dataset(dataset_name, **kwargs):
         if dataset_name in cls.supported_datasets():
             return cls(dataset=dataset_name, **kwargs)
 
-    # Modified by RAD for IRIS Mind: licence gate on the fallback too
-    from vlmeval.iris.licence import assert_not_excluded
+    # Modified for guardrail benchmarking: licence gate on the fallback too
+    from vlmeval.guardbench.licence import assert_not_excluded
     assert_not_excluded(dataset_name)
     warnings.warn(f'Dataset {dataset_name} is not officially supported. ')
     data_file = osp.join(LMUDataRoot(), f'{dataset_name}.tsv')

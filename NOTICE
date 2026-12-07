@@ -1,8 +1,8 @@
-IRIS Mind guardrail benchmark fork of VLMEvalKit
-Copyright 2026 Robotic Assistance Devices (RAD)
+Guardrail benchmark fork of VLMEvalKit
+Copyright 2026 the contributors of this fork
 
 This repository is a modified copy of VLMEvalKit (https://github.com/open-compass/VLMEvalKit,
 Apache License 2.0), forked from upstream commit 80641245e29fc4a97e538ad5ce85d1bba3ccc1cd.
-RAD has modified it to add guardrail evaluation (guards, RAD datasets, statistics, licence gate).
-Every modified upstream file carries a "Modified by RAD for IRIS Mind" comment and is listed in
-IRIS_CHANGES.md. The upstream LICENSE is retained unchanged.
+It has been modified to add guardrail evaluation (guards, guardrail datasets, statistics, licence gate).
+Every modified upstream file carries a "Modified for guardrail benchmarking" comment and is listed in
+GUARDBENCH_CHANGES.md. The upstream LICENSE is retained unchanged.

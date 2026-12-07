@@ -209,15 +209,15 @@ class InternVLChat(BaseModel):
         # self.image_size = self.model.config.vision_config.image_size
         self.version = version
         self.best_of_n = best_of_n
-        # Modified by RAD for IRIS Mind: opt-in hidden-state capture (default off; see IRIS_CHANGES.md)
+        # Modified for guardrail benchmarking: opt-in hidden-state capture (default off; see GUARDBENCH_CHANGES.md)
         self.output_hidden_layers = kwargs.pop('output_hidden_layers', None)
         kwargs_default = dict(do_sample=False, max_new_tokens=4096, top_p=None)
         kwargs_default.update(kwargs)
         self.kwargs = kwargs_default
 
         warnings.warn(f'Following kwargs received: {self.kwargs}, will use as generation config. ')
-        if self.output_hidden_layers is not None:  # Modified by RAD for IRIS Mind
-            from vlmeval.iris.hidden import attach_hidden_recorder
+        if self.output_hidden_layers is not None:  # Modified for guardrail benchmarking
+            from vlmeval.guardbench.hidden import attach_hidden_recorder
             attach_hidden_recorder(self, self.output_hidden_layers)
 
     def use_custom_prompt(self, dataset):
@@ -470,8 +470,8 @@ class InternVLChat(BaseModel):
         return response
 
     def generate_inner(self, message, dataset=None):
-        if getattr(self, '_iris_hidden', None) is not None:  # Modified by RAD for IRIS Mind
-            self._iris_hidden.reset()
+        if getattr(self, '_guardbench_hidden', None) is not None:  # Modified for guardrail benchmarking
+            self._guardbench_hidden.reset()
         self.set_max_num(dataset)
         print(f'InternVL model version: {self.version}')
         if self.version in ['V1.1', 'V1.2']:
