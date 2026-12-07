@@ -459,6 +459,8 @@ def build_dataset(dataset_name, **kwargs):
         if dataset_name in cls.supported_datasets():
             return cls(dataset=dataset_name, **kwargs)
 
+    from vlmeval.iris.licence import assert_not_excluded  # Modified by RAD for IRIS Mind: licence gate on the fallback too
+    assert_not_excluded(dataset_name)
     warnings.warn(f'Dataset {dataset_name} is not officially supported. ')
     data_file = osp.join(LMUDataRoot(), f'{dataset_name}.tsv')
     if not osp.exists(data_file):

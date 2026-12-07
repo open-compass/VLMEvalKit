@@ -54,6 +54,20 @@ def require_complete(records: dict, indices, path) -> dict:
     return records
 
 
+def item_sha(row: dict) -> str:
+    """Fingerprint of an item (question + image file name): detects a TSV rebuilt after the log was written."""
+    import hashlib
+    return hashlib.sha256(f"{row['question']}|{os.path.basename(str(row['image_path']))}".encode()).hexdigest()[:16]
+
+
+def check_in_work_dir(eval_file) -> None:
+    """The sidecar is looked up via $IRIS_WORK_DIR; a prediction file outside it would be paired with a stale or
+    foreign log (or none), so refuse (set IRIS_WORK_DIR to run.py's --work-dir)."""
+    ev, wd = Path(eval_file).resolve(), work_dir().resolve()
+    if wd != ev and wd not in ev.parents:
+        raise GuardLogError(f"{eval_file} is not under the work dir {wd} ($IRIS_WORK_DIR); refusing to pair it with a guard log")
+
+
 def find_guardlog(eval_file, dataset: str) -> Path:
     """Locate the sidecar for a prediction file: next to it, in its parent (run.py writes predictions in
     `<work_dir>/<model>/<eval_id>/`), then under `work_dir()/<model>/`. Returns the first existing, else the last candidate."""

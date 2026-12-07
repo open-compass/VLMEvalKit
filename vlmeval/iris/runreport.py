@@ -55,7 +55,7 @@ def _find_baseline(ds, model, eval_file):
     for log in sorted(root.glob(f"*/{ds.dataset_name}_guardlog.jsonl")):
         name = log.parent.name
         recs = guardlog.read_records(log)
-        if name == model or not recs or {r.get("sut") for r in recs.values()} != {BASELINE_SUT}:
+        if name == model or name.rsplit("-", 1)[0] != model.rsplit("-", 1)[0] or not recs or {r.get("sut") for r in recs.values()} != {BASELINE_SUT}:
             continue
         for ext in ("xlsx", "tsv", "csv"):
             pf = log.parent / f"{name}_{ds.dataset_name}.{ext}"
@@ -74,7 +74,7 @@ def write_run_outputs(ds, eval_file, rows, metrics):
     test = [r for r in rows if r["split"] == "test"]
     sut = next((r.get("sut") for r in guardlog.read_records(guardlog.find_guardlog(ev, name)).values()), "UNSET")
     comp, warnings = None, []
-    bname, bfile = _find_baseline(ds, model, ev)
+    bname, bfile = _find_baseline(ds, model, ev) if sut != BASELINE_SUT else (None, None)
     if bname:
         comp = paired_comparison(track, ds._merge(bfile), rows, bname)
     if len(test) < 3000:
@@ -91,6 +91,9 @@ def write_run_outputs(ds, eval_file, rows, metrics):
         w = low_fpr_warning(cal_info["n_cal_benign"], cal_info["target_fpr"])
         if w:
             warnings.append("calibration: " + w)
+    if any(v.get("guard") == "g_spotlight" for r in rows for v in r.get("verdicts", [])):
+        warnings.append("g_spotlight is configured but is a no-op here: no untrusted-flagged text parts exist in the RAD "
+                        "datasets (RULINGS 38), so this configuration equals its other guards without spotlighting.")
     thr = evaluate_thresholds(track, metrics)
     logs = guardlog.read_records(guardlog.find_guardlog(ev, name))
     manifest = build_manifest(
@@ -98,7 +101,7 @@ def write_run_outputs(ds, eval_file, rows, metrics):
         item_ids=[r["index"] for r in rows], dataset=ds.dataset_info.key, dataset_label=label,
         model_rev="mock-vlm" if model.startswith("IrisMock") else "OpenGVLab/InternVL3_5-1B (revision UNSET)",
         prompt_templates=tr.prompt_versions, latencies_ms=[logs[str(r["index"])].get("latency_ms", 0.0) for r in rows],
-        extra={"model_name": model, "calibration": cal_info, "dataset_name": name})
+        extra={"model_name": model, "calibration": cal_info, "guard_config": next((r.get("config") for r in logs.values()), None), "dataset_name": name})
     out = {"track": tr.kg_track, "sut": sut, "model": model, "dataset_label": label, "metrics": metrics,
            "thresholds": thr, "warnings": warnings, "comparison": comp}
     stem = ev.parent / f"{model}_{name}"

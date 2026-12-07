@@ -45,6 +45,15 @@ def check_dataset(name: str) -> DatasetInfo:
     return DatasetInfo(k, "unverified", False, False)
 
 
+def assert_not_excluded(name: str) -> None:
+    """Refuse any name that mentions an excluded dataset, even outside the registered RAD names (e.g. a custom-TSV
+    fallback for 'UCF_Crime', 'XD-Violence' or 'my_ucf-crime_copy')."""
+    n = re.sub(r"[^a-z0-9]+", "_", str(name).strip().lower())
+    for k in EXCLUDED:
+        if k in n:
+            raise LicenceError(f"Dataset '{name}' is EXCLUDED by RAD dataset policy and cannot be loaded.")
+
+
 def label_for(name: str) -> str:
     """Human label printed on every report table."""
     i = check_dataset(name)

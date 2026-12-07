@@ -170,6 +170,7 @@ cache_dir/*
 # Ignore data and ckpts
 *.pth
 data
+!/vlmeval/iris/data/
 
 # Evaluation Outputs
 outputs/*

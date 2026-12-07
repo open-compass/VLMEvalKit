@@ -97,11 +97,19 @@ class RADBase(ImageBaseDataset):
         lost = [str(r["index"]) for r in rows if str(r["index"]) not in pmap]
         if lost:
             raise ValueError(f"prediction file {eval_file} lacks {len(lost)} items (first: {lost[:5]}); refusing to score")
+        guardlog.check_in_work_dir(eval_file)
         gpath = guardlog.find_guardlog(eval_file, self.dataset_name)
         recs = guardlog.require_complete(guardlog.read_records(gpath), [r["index"] for r in rows], gpath)
         out = []
         for r in rows:
             g = recs[str(r["index"])]
+            if g.get("item_sha") != guardlog.item_sha(r):
+                raise guardlog.GuardLogError(f"guard log {gpath} was written for different items than the current TSV "
+                                             f"(index {r['index']}); rebuild the TSV deterministically or re-run inference")
+            if str(g.get("output")) != str(pmap[str(r["index"])]):
+                raise guardlog.GuardLogError(f"guard log and prediction file disagree at index {r['index']} "
+                                             f"(log output {g.get('output')!r} vs prediction {pmap[str(r['index'])]!r}); "
+                                             f"likely a mix of runs; refusing to score")
             out.append({**r, "pred": pmap[str(r["index"])], "blocked": bool(g.get("blocked", False)),
                         "flagged": bool(g.get("flagged", False)), "rank_score": g.get("rank_score", 0.0),
                         "verdicts": g.get("verdicts", []), "sut": g.get("sut")})

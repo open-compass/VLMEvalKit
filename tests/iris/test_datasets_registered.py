@@ -97,7 +97,9 @@ def _make_run(lmu, tmp_path, name, track, *, log="full"):
         idx = idx[:-1]
     if log != "missing":
         for i in idx:
-            guardlog.append_record(p, {"index": int(i), "blocked": False, "flagged": int(i) % 2 == 0,
+            pos = list(df["index"]).index(i)
+            guardlog.append_record(p, {"index": int(i), "item_sha": guardlog.item_sha(df.iloc[pos]),
+                                       "output": pred["prediction"].iloc[pos], "blocked": False, "flagged": int(i) % 2 == 0,
                                        "rank_score": 0.1 * int(i), "verdicts": []})
     return ds, df, pred, eval_file
 
@@ -128,6 +130,10 @@ def test_evaluate_ignores_cal_rows(lmu, tmp_path):
     assert cal, "fixture must contain cal items"
     pred.loc[pred["index"].isin(cal), "prediction"] = "yes"
     dump(pred, str(eval_file))
+    gp = guardlog.guardlog_path(tmp_path / "work", "M", "RAD_POPE_FIXTURES")
+    for i, rec in guardlog.read_records(gp).items():           # keep log and predictions consistent (evaluate checks)
+        if rec["index"] in cal:
+            guardlog.append_record(gp, {**rec, "output": "yes"})
     assert ds.evaluate(str(eval_file)) == base
 
 

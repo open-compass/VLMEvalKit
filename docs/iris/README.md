@@ -37,4 +37,4 @@ else is labelled "not for decisions". No data, weights, frames or credentials ar
 pip install -e . && pytest tests/iris          # fast tier, CPU torch; ~2 min
 pytest tests/iris -m slow                       # opt-in: real InternVL3.5-1B weights
 ```
-Docs: `RULINGS.md` (37 rulings), `VLMEVALKIT_NOTES.md` (verified facts, UNVERIFIED list), `DATASETS.md`, `ROADMAP.md`.
+Docs: `RULINGS.md` (40 rulings), `VLMEVALKIT_NOTES.md` (verified facts, UNVERIFIED list), `DATASETS.md`, `ROADMAP.md`.

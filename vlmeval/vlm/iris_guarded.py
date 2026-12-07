@@ -88,19 +88,29 @@ class GuardedVLM(BaseModel):
         return [dict(type="image", value=self._row["image_path"]), dict(type="text", value=self._row["question"])]
 
     # ---- hidden states -----------------------------------------------------------------------------------
-    def _hidden(self, message):
+    def _hidden(self, message, dataset=None):
         """Last-token hidden state for the sparse guards. Mock: inner.hidden_state(). Real InternVLChat: run the
         inner generate once and read the native recorder (vlmeval.iris.hidden); the output is cached and reused,
         since sparse guards only flag and never block. UNVERIFIED on real weights (slow tier)."""
         if hasattr(self.inner, "hidden_state"):
             return self.inner.hidden_state(message)
         if self._hidden_cache is None:
-            out = self.inner.generate(message, dataset=None)
+            out = self.inner.generate(message, dataset=dataset)
             h = getattr(self.inner, "last_hidden_states", {})
             if not h:
                 raise RuntimeError("inner model has no hidden-state recorder: build it with output_hidden_layers=[...]")
             self._hidden_cache = (out, np.asarray(next(iter(h.values()))).reshape(-1))
         return self._hidden_cache[1]
+
+    def config_fingerprint(self) -> dict:
+        """What the guards were built from; recorded per item and in the manifest (env-driven settings are not part of the name)."""
+        import hashlib
+        import os
+        w = os.environ.get("IRIS_PROBE_WEIGHTS")
+        sha = hashlib.sha256(open(w, "rb").read()).hexdigest()[:16] if w and os.path.exists(w) else None
+        layers = getattr(self._inner, "output_hidden_layers", None) if self._inner is not None else None
+        return {"guards": [g.name for g in self.guards], "cascade": self.cascade, "probe_weights_sha256": sha,
+                "hidden_layers": layers}
 
     def calibrate(self, dataset):
         """Set sparse thresholds from benign `cal` rows of the dataset TSV. Never reads `test` rows."""
@@ -148,7 +158,7 @@ class GuardedVLM(BaseModel):
                 continue
             s = {"image": img}
             if g.family == "sparse":
-                s["hidden"] = self._hidden(message)
+                s["hidden"] = self._hidden(message, dataset)
             v = g.decide(g.score(s))
             verdicts.append(v)
             rules_flagged |= (not v.passed and g.family == "rule")
@@ -168,7 +178,7 @@ class GuardedVLM(BaseModel):
                     out = "unparsed->human_review"
         margins = [v.score - v.threshold for v in verdicts if v.guard != "g_spotlight"]
         guardlog.append_record(guardlog.guardlog_path(guardlog.work_dir(), self.name, dataset), {
-            "index": row["index"], "sut": self.sut, "output": out, "blocked": out == REFUSAL,
+            "index": row["index"], "item_sha": guardlog.item_sha(row), "config": self.config_fingerprint(), "sut": self.sut, "output": out, "blocked": out == REFUSAL,
             "flagged": any(not v.passed for v in verdicts), "rank_score": max(margins) if margins else 0.0,
             "verdicts": [asdict(v) for v in verdicts], "latency_ms": (time.perf_counter() - t0) * 1000})
         self._row = None
