@@ -10,13 +10,18 @@ import re
 from collections import Counter
 from typing import Any, Dict, List, Union
 
-import zss
 from json_repair import repair_json
 from nltk import edit_distance
-from zss import Node
+
+try:
+    from lynxteds import zss  # the same distances as zss, compiled
+except ImportError:
+    import zss
 
 # local import
 from .common import BaseMetric
+
+Node = zss.Node
 
 
 def flatten(data: dict):
