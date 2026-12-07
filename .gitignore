@@ -41,7 +41,9 @@ pip-log.txt
 pip-delete-this-directory.txt
 
 # Unit test / coverage reports
-/tests/
+# Modified by RAD for IRIS Mind: un-ignore tests/iris (see IRIS_CHANGES.md)
+/tests/*
+!/tests/iris/
 htmlcov/
 .tox/
 .nox/
