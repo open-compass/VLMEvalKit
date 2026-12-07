@@ -10,6 +10,7 @@ Frame numbers are treated as 0-based video frame indices: UNVERIFIED (frame 0 oc
 from __future__ import annotations
 from collections import Counter
 from pathlib import Path
+
 from . import common
 
 TYPE_MAP = {1: "person", 2: "car", 3: "vehicle", 5: "bicycle"}  # 4 (carried object) and 0 (undocumented) skipped

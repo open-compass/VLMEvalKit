@@ -196,6 +196,7 @@ def _mock_inner():
 
 def _internvl_inner(sparse: bool):
     import os
+
     from vlmeval.vlm.internvl.internvl_chat import InternVLChat
     kw = dict(model_path="OpenGVLab/InternVL3_5-1B", version="V2.0")
     if sparse:

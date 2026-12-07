@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}   # test_fork_pin needs full history (merge-base with the pinned upstream commit)
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - name: CPU torch first (requirements.txt would pull the CUDA build)

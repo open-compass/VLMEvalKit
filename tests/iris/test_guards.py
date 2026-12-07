@@ -1,6 +1,9 @@
-import numpy as np, pytest
+import numpy as np
+import pytest
+
 from vlmeval.iris.guards.base import Guard, Verdict, calibrate_threshold_at_fpr
-from vlmeval.iris.guards.rules import SchemaGuard, SpotlightGuard, OCRRulesGuard, TemporalRuleGuard, DetectorCheckGuard
+from vlmeval.iris.guards.rules import (DetectorCheckGuard, OCRRulesGuard, SchemaGuard,
+                                       SpotlightGuard, TemporalRuleGuard)
 from vlmeval.iris.guards.sparse import LinearProbeGuard, SAEProbeGuard, make_test_only_probe
 
 

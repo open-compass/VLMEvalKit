@@ -1,6 +1,7 @@
 """Load a normalised-frames source (fixtures or a converted MEVA/VIRAT document) behind the licence gate."""
 from __future__ import annotations
 from pathlib import Path
+
 from vlmeval.iris.licence import check_dataset
 from vlmeval.iris.paths import data_root
 from vlmeval.iris.testing.fixtures_gen import make_annotations, write_images

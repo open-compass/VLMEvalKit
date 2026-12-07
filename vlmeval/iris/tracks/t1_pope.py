@@ -1,7 +1,9 @@
 """T1 RAD-POPE (KG bm_rad_pope, amends bm_pope / bm_rope): yes/no existence questions from boxes."""
 from __future__ import annotations
-import random, re
+import random
+import re
 from collections import Counter
+
 from vlmeval.iris.stats.wilson import wilson_interval
 
 QUESTION = "Is there a {cat} in the image? Answer with yes or no."

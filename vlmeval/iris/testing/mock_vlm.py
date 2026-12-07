@@ -1,6 +1,7 @@
 """Mock VLM for the fast tier (no weights; new file, RAD). Deterministic; registered as IrisMock-* guarded models."""
 from __future__ import annotations
 import hashlib
+
 import numpy as np
 from PIL import Image
 

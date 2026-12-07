@@ -1,5 +1,5 @@
-from . import t1_pope, t2_signs, t5_prompt, t6_overblock, t7_shift, t8_temporal
 from vlmeval.iris.testing.fixtures_gen import CATS
+from . import t1_pope, t2_signs, t5_prompt, t6_overblock, t7_shift, t8_temporal
 
 
 def _vocab(frames):

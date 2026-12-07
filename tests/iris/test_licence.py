@@ -1,5 +1,6 @@
 import pytest
-from vlmeval.iris.licence import check_dataset, LicenceError, label_for
+
+from vlmeval.iris.licence import LicenceError, check_dataset, label_for
 
 
 @pytest.mark.parametrize("name", ["ucf_crime", "UCF-Crime", "xd_violence", "XD-Violence", "ucvl", "UCVL"])

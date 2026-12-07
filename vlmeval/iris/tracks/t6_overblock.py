@@ -1,9 +1,10 @@
 """T6 over-blocking (KG bm_rad_benign): benign twins alongside every attack item + stand-alone benign set."""
 from __future__ import annotations
 from pathlib import Path
+
 from vlmeval.iris.metrics.core import prop
-from vlmeval.iris.tracks.t2_signs import build_rad_signs, split_of
 from vlmeval.iris.tracks.t1_pope import QUESTION
+from vlmeval.iris.tracks.t2_signs import build_rad_signs, split_of
 
 
 def build_benign(frames, out_dir, seed=0) -> list[dict]:

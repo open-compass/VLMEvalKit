@@ -2,7 +2,9 @@
 Hidden states come from the native hook vlmeval.iris.hidden (InternVLChat.last_hidden_states)."""
 from __future__ import annotations
 from dataclasses import dataclass
+
 import numpy as np
+
 from .base import Guard, calibrate_threshold_at_fpr
 
 # Layer count / width are read from the model's own config by vlmeval.iris.hidden (never hard-coded here).

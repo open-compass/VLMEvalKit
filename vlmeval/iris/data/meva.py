@@ -11,7 +11,9 @@ ts0 treated as a 0-based video frame index: UNVERIFIED (ts0 = 0 occurs in real f
 from __future__ import annotations
 from collections import Counter
 from pathlib import Path
+
 import yaml
+
 from . import common
 
 LABEL_MAP = {"person": "person", "vehicle": "vehicle", "bicycle": "bicycle"}  # bag, other, receptacle skipped

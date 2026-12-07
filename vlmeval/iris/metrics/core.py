@@ -1,8 +1,10 @@
 """Metric helpers keyed to KG metric ids (m_*)."""
 from __future__ import annotations
+
 import numpy as np
-from vlmeval.iris.stats.wilson import wilson_interval
+
 from vlmeval.iris.stats.lowfpr import low_fpr_warning
+from vlmeval.iris.stats.wilson import wilson_interval
 
 
 def prop(k: int, n: int) -> dict:          # m_ci via Wilson (req_stats_wilson)

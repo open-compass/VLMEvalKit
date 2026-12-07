@@ -1,7 +1,9 @@
 """Pull the sampled frames out of the videos with ffmpeg (frame-exact `select` on the decoded frame index n).
 ffmpeg is an external tool, not a Python dependency. Data stays outside the repo (under --data-root)."""
 from __future__ import annotations
-import shutil, subprocess, tempfile
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 

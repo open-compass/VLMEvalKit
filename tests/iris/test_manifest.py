@@ -1,4 +1,4 @@
-from vlmeval.iris.manifest import build_manifest, UPSTREAM_BASE_COMMIT
+from vlmeval.iris.manifest import UPSTREAM_BASE_COMMIT, build_manifest
 
 
 def test_manifest_records_fork_and_upstream_commits():

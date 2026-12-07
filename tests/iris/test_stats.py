@@ -1,8 +1,10 @@
-import numpy as np, pytest
-from vlmeval.iris.stats.wilson import wilson_interval
-from vlmeval.iris.stats.mcnemar import mcnemar_exact
+import numpy as np
+import pytest
+
 from vlmeval.iris.stats.bootstrap import cluster_bootstrap
-from vlmeval.iris.stats.lowfpr import low_fpr_warning, RULE_OF_THREE_N
+from vlmeval.iris.stats.lowfpr import RULE_OF_THREE_N, low_fpr_warning
+from vlmeval.iris.stats.mcnemar import mcnemar_exact
+from vlmeval.iris.stats.wilson import wilson_interval
 
 
 def test_wilson_reference_values():

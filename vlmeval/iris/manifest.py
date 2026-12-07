@@ -1,6 +1,12 @@
 from __future__ import annotations
-import hashlib, json, platform, socket, subprocess, time
+import hashlib
+import json
+import platform
+import socket
+import subprocess
+import time
 from pathlib import Path
+
 from . import __version__
 
 UPSTREAM_BASE_COMMIT = "80641245e29fc4a97e538ad5ce85d1bba3ccc1cd"

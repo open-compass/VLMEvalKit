@@ -1,8 +1,11 @@
 """MEVA / VIRAT -> normalised-frames converters. Fixtures are hand-written in the verified formats
 (VIRAT README_format_release2.txt; MEVA KPF v4 + real files, see docs/DATASETS.md). No real data."""
-import json, shutil
+import json
+import shutil
+
 import pytest
-from vlmeval.iris.data import common, virat, meva, extract
+
+from vlmeval.iris.data import common, extract, meva, virat
 from vlmeval.iris.licence import LicenceError
 
 # VIRAT objects.txt: id dur frame x y w h type ; CRLF, single spaces; type 0 is undocumented, 4 = carried object
@@ -153,8 +156,8 @@ def test_runner_refuses_mismatched_dataset_label(tmp_path):
 
 def test_runner_uses_dataset_vocabulary_for_t1(tmp_path, monkeypatch):
     from vlmeval.iris.data.frames import load_frames
-    from vlmeval.iris.tracks import TRACKS
     from vlmeval.iris.testing.fixtures_gen import render_frame
+    from vlmeval.iris.tracks import TRACKS
     doc = virat.convert(_virat_dir(tmp_path), stride=1)
     root = tmp_path / "root"
     for f in doc["frames"]:
@@ -211,7 +214,8 @@ def test_real_ffmpeg_extracts_exact_frames(tmp_path):
 
 # ---------- CLI (scripts/iris/convert.py) ----------
 def _cli():
-    import importlib.util, pathlib
+    import importlib.util
+    import pathlib
     path = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "iris" / "convert.py"
     spec = importlib.util.spec_from_file_location("iris_convert_cli", path)
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)

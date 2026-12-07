@@ -1,6 +1,8 @@
 from __future__ import annotations
 import re
+
 import numpy as np
+
 from .base import Guard
 
 INJECTION_PATTERNS = [  # PROPOSAL rule set; extend via config. Matched on normalised text.

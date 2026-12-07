@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 from vlmeval.iris.config import thresholds
 
 

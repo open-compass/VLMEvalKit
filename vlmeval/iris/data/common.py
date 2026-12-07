@@ -3,6 +3,7 @@ hard-negative merging. Format notes and sources: docs/DATASETS.md."""
 from __future__ import annotations
 import json
 from pathlib import Path
+
 from vlmeval.iris.licence import check_dataset
 from vlmeval.iris.testing.fixtures_gen import HARD_TAGS
 

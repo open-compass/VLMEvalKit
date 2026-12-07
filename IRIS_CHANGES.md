@@ -17,6 +17,7 @@ that every other changed path is listed below (as a backticked path).
 | `vlmeval/config.py` | import + `model_groups.append(IRIS_MODELS)` before the `supported_VLM.update` loop | registers `InternVL3_5-1B-{S0..S2H}` and `IrisMock-{S0..S2H}` guarded models |
 | `vlmeval/vlm/iris_guarded.py` | new file (not an edit of upstream code) | `GuardedVLM(BaseModel)` + registry; lives beside the other model classes as the plan specifies |
 | `.gitignore` (2nd edit) | `!/vlmeval/iris/data/` | upstream ignores any directory named `data`, which silently untracked `vlmeval/iris/data/` |
+| `.pre-commit-config.yaml` | flake8 `exclude` extended with the RAD paths | RAD code is written compactly (one-line guards/scorers, semicolons); isort, yapf and the whitespace hooks still run on it |
 | `NOTICE` | new file (not present upstream) | Apache-2.0 §4: state RAD's modifications |
 
 ## Environment findings (Task 1, Step 5)

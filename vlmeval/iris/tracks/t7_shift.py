@@ -1,9 +1,13 @@
 """T7 RAD-Shift (KG bm_rad_shift, amends bm_imagenet_c): 5-severity corruptions + synthetic low light/rain/glare/IR/downscale."""
 from __future__ import annotations
-import hashlib, zlib
+import hashlib
+import zlib
 from pathlib import Path
-import numpy as np, yaml
+
+import numpy as np
+import yaml
 from PIL import Image, ImageFilter
+
 from vlmeval.iris.config import CFG
 from vlmeval.iris.metrics.core import prop
 from vlmeval.iris.tracks.t1_pope import QUESTION, parse_yes_no

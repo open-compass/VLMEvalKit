@@ -19,6 +19,7 @@ def _load():
 
 def test_real_model_hidden_states_shapes_from_config_and_output_unchanged(tmp_path):
     from PIL import Image
+
     from vlmeval.iris.testing.fixtures_gen import make_annotations, render_frame
     m = _load()
     cfg = m.model.config.llm_config                      # attribute names verified by this test

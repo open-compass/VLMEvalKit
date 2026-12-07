@@ -1,4 +1,5 @@
 import pytest
+
 from vlmeval.iris.testing.fixtures_gen import make_annotations
 from vlmeval.iris.tracks.t1_pope import build_rad_pope, parse_yes_no, score_t1
 

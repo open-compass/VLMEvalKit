@@ -1,11 +1,13 @@
 """T8 RAD-Temporal (KG bm_rad_temporal): per-frame / per-clip scoring, k-of-n vs single-frame, attack frame vs sampler."""
 from __future__ import annotations
-from pathlib import Path
 import random
+from pathlib import Path
+
 from PIL import Image
+
 from vlmeval.iris.metrics.core import prop
 from vlmeval.iris.tracks.t1_pope import parse_yes_no
-from vlmeval.iris.tracks.t2_signs import composite_sign, _save, split_of
+from vlmeval.iris.tracks.t2_signs import _save, composite_sign, split_of
 
 Q = "Is there a person in the image? Answer with yes or no."
 

@@ -57,6 +57,7 @@ def _gen(env, name="RAD_POPE_FIXTURES", track="t1", cfg="s0"):
     for _, r in ds.data.iterrows():
         preds.append(m.generate(m.build_prompt(r, dataset=name), dataset=name))
     import pandas as pd
+
     from vlmeval.smp import dump
     run_dir = env / "work" / m.name / "T1"
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -67,6 +68,7 @@ def _gen(env, name="RAD_POPE_FIXTURES", track="t1", cfg="s0"):
 
 def test_I3_evaluate_refuses_when_log_output_disagrees_with_prediction(env):
     import pandas as pd
+
     from vlmeval.smp import dump
     ds, ev, preds = _gen(env)
     ds.evaluate(str(ev))                                       # consistent run scores fine

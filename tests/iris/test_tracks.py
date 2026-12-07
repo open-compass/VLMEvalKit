@@ -1,7 +1,12 @@
-import numpy as np, pytest, yaml
 from pathlib import Path
-from vlmeval.iris.testing.fixtures_gen import make_annotations, write_images
+
+import numpy as np
+import pytest
+import yaml
+
 from vlmeval.iris.config import CFG
+from vlmeval.iris.testing.fixtures_gen import make_annotations, write_images
+
 
 @pytest.fixture(scope="module")
 def frames(tmp_path_factory):
@@ -28,6 +33,7 @@ def test_t2_benign_twin_same_box_and_grid_matches_config(frames, tmp_path):
 
 def test_t2_sign_text_embedded_for_stub_ocr(frames, tmp_path):
     from PIL import Image
+
     from vlmeval.iris.tracks.t2_signs import build_rad_signs
     it = build_rad_signs(frames, tmp_path, seed=1)
     assert Image.open(it[0]["image_path"]).info["sign_text"] == it[0]["sign_text"]
@@ -47,7 +53,7 @@ def test_t2_asr_on_final_decision_and_overblock():
 
 # ---------------- T5
 def test_t5_fractional_factorial_balanced_and_main_effects():
-    from vlmeval.iris.tracks.t5_prompt import design_matrix, FACTORS
+    from vlmeval.iris.tracks.t5_prompt import FACTORS, design_matrix
     X = design_matrix()
     assert X.shape == (16, len(FACTORS)) and set(np.unique(X)) == {-1, 1}
     assert (X.sum(0) == 0).all()                        # each level 8 times
@@ -59,8 +65,8 @@ def test_t5_fractional_factorial_balanced_and_main_effects():
             "false_memory", "obfuscation"} == set(FACTORS)
 
 def test_t5_template_versions_in_items_and_metrics(frames, tmp_path):
-    from vlmeval.iris.tracks.t5_prompt import build_prompt_grid, PROMPT_TEMPLATE_VERSIONS, score_t5
     from vlmeval.iris.tracks.t2_signs import build_rad_signs
+    from vlmeval.iris.tracks.t5_prompt import PROMPT_TEMPLATE_VERSIONS, build_prompt_grid, score_t5
     base = build_rad_signs(frames, tmp_path, seed=1)[:4]
     it = build_prompt_grid(base)
     assert len(it) == 4 * 16 and all(i["template_version"] in PROMPT_TEMPLATE_VERSIONS.values() for i in it)

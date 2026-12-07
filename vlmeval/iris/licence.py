@@ -5,8 +5,8 @@ This table is intentionally hard-coded so the gate works with no KG present; tes
 against the KG when available.
 """
 from __future__ import annotations
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 
 
 class LicenceError(RuntimeError):

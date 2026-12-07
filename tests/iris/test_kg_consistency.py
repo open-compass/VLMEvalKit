@@ -1,7 +1,8 @@
 import pytest
-from vlmeval.iris.kg import load_nodes, kg_path
-from vlmeval.iris.config import CFG, load_yaml
+
 from vlmeval.iris import licence
+from vlmeval.iris.config import CFG, load_yaml
+from vlmeval.iris.kg import kg_path, load_nodes
 
 nodes = load_nodes()
 pytestmark = pytest.mark.skipif(nodes is None, reason=f"KG not found at {kg_path()} (set IRIS_KG to graph.json)")

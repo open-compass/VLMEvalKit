@@ -1,6 +1,7 @@
 """Optional access to the IRIS Mind knowledge graph (single source of truth). Path from $IRIS_KG."""
 from __future__ import annotations
-import json, os
+import json
+import os
 from pathlib import Path
 
 ENV = "IRIS_KG"

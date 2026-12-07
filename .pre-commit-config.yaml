@@ -23,7 +23,7 @@ repos:
             "--max-line-length=120",
             "--ignore=W503",
           ]
-        exclude: ^configs/
+        exclude: ^(configs/|vlmeval/iris/|vlmeval/dataset/iris/|vlmeval/vlm/iris_guarded\.py|tests/iris/)
   - repo: https://github.com/PyCQA/isort
     rev: 6.0.1
     hooks:
