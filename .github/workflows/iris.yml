@@ -1,0 +1,23 @@
+name: iris-tests
+# RAD addition. Fast tier only (CPU, no network data, no weights). Not pushed anywhere yet.
+on:
+  pull_request:
+    paths: ["vlmeval/iris/**", "vlmeval/dataset/iris/**", "vlmeval/vlm/iris_guarded.py", "scripts/iris/**", "tests/iris/**", "vlmeval/config.py"]
+  push:
+    branches: ["iris/**"]
+jobs:
+  iris:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - name: CPU torch first (requirements.txt would pull the CUDA build)
+        run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      - name: Install requirements without polygon3 (needs a C toolchain; unused on import) plus rouge_score
+        run: |
+          grep -v -i '^polygon3' requirements.txt > /tmp/req.txt
+          pip install -r /tmp/req.txt rouge_score pytest
+          pip install -e . --no-deps
+      - name: Fast tier
+        run: pytest tests/iris -q -m "not slow"
