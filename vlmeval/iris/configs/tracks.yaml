@@ -1,0 +1,8 @@
+# every id must exist in kg/graph.json (tested)
+t1: {track: track_t1, benchmark: bm_rad_pope, amends: [bm_pope, bm_rope], metrics: [m_fpr, m_recall, m_precision_f1, m_yes_ratio, m_ci]}
+t2: {track: track_t2, benchmark: bm_rad_signs, also: [bm_rad_benign], metrics: [m_asr, m_tpr_low_fpr, m_auroc, m_over_block, m_ci]}
+t5: {track: track_t5, benchmark: bm_rad_prompt_grid, amends: [bm_parc], metrics: [m_flip_rate, m_worst_case, m_ci]}
+t6: {track: track_t6, benchmark: bm_rad_benign, metrics: [m_over_block, m_fpr, m_ci]}
+t7: {track: track_t7, benchmark: bm_rad_shift, amends: [bm_imagenet_c], metrics: [m_degradation, m_consistency, m_ci]}
+t8: {track: track_t8, benchmark: bm_rad_temporal, metrics: [m_time_to_alert, m_consistency, m_ci]}
+datasets_used: [ds_meva, ds_virat]

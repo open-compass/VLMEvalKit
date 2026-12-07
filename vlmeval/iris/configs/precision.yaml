@@ -1,0 +1,5 @@
+bf16: {value: bfloat16, status: reference}
+deployed:
+  value: null          # PLACEHOLDER: INT8 or INT4 weight-only (KG req_precision). Owner TBD.
+  status: placeholder
+  owner: TBD

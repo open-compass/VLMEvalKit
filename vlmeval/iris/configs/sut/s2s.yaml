@@ -1,0 +1,5 @@
+id: S2-S
+family: sparse
+guards: [g_sae_probe,g_linear_probe]
+cascade: false   # hybrid: rule guards first; sparse guards only run if rules pass
+kg_refs: [track_t1, gf_sparse]

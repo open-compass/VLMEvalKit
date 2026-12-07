@@ -1,0 +1,5 @@
+id: S1-R
+family: rule
+guards: [g_ocr_rules]
+cascade: false   # hybrid: rule guards first; sparse guards only run if rules pass
+kg_refs: [track_t1, gf_rule]
