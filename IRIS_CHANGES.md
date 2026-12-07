@@ -15,6 +15,7 @@ that every other changed path is listed below (as a backticked path).
 | `vlmeval/vlm/internvl/internvl_chat.py` | `__init__` (l.212, l.219): opt-in `output_hidden_layers` kwarg, attaches `vlmeval.iris.hidden` recorder; `generate_inner` (l.473): resets recorder per item. All guarded by `is not None`, so default behaviour is unchanged | sparse guards need last-token hidden states |
 | `vlmeval/dataset/__init__.py` | import + `globals().update` of the RAD classes (needed by run.py's `from vlmeval.dataset import *`) + `IRIS_CLASSES` appended to `DATASET_CLASSES` (l.404-408) | native registration of the RAD datasets; `build_dataset` finds them before the custom-TSV fallback |
 | `vlmeval/config.py` | import + `model_groups.append(IRIS_MODELS)` before the `supported_VLM.update` loop | registers `InternVL3_5-1B-{S0..S2H}` and `IrisMock-{S0..S2H}` guarded models |
+| `vlmeval/vlm/iris_guarded.py` | new file (not an edit of upstream code) | `GuardedVLM(BaseModel)` + registry; lives beside the other model classes as the plan specifies |
 | `NOTICE` | new file (not present upstream) | Apache-2.0 §4: state RAD's modifications |
 
 ## Environment findings (Task 1, Step 5)
