@@ -11,12 +11,13 @@ from collections import Counter
 from typing import Any, Dict, List, Union
 
 from json_repair import repair_json
-from nltk import edit_distance
 
 try:
     from lynxteds import zss  # the same distances as zss, compiled
+    from rapidfuzz.distance.Levenshtein import distance as edit_distance  # installed with lynxteds
 except ImportError:
     import zss
+    from nltk import edit_distance
 
 # local import
 from .common import BaseMetric
