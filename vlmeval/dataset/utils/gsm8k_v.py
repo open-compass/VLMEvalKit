@@ -81,13 +81,11 @@ def extract_numerical_answer(text):
 
     last_paragraph = _get_last_paragraph(text)
     contextual_patterns = [
-        r"(?:answer|result|solution)\s*(?:is|=|:)?\s*\$?\s*(-?[0-9]+(?:\.[0-9]+)?(?:/[0-9]+)?)",
-        r"(?:answer|result|solution)\s*(?:is|=|:)?\s*\$?\s*(-?[0-9,]+(?:\.[0-9]+)?)",
-        r"=\s*\$?\s*(-?[0-9]+(?:\.[0-9]+)?(?:/[0-9]+)?)",
-        r"=\s*\$?\s*(-?[0-9,]+(?:\.[0-9]+)?)",
-        r"makes?\s*\$?\s*(-?[0-9,]+(?:\.[0-9]+)?)\s*(?:dollars?)?",
-        r"total\s*(?:of|is)?\s*\$?\s*(-?[0-9,]+(?:\.[0-9]+)?)",
-        r"costs?\s*\$?\s*(-?[0-9,]+(?:\.[0-9]+)?)",
+        r"(?:answer|result|solution)\s*(?:is|=|:)?\s*\$?\s*(" + number + r")",
+        r"=\s*\$?\s*(" + number + r")",
+        r"makes?\s*\$?\s*(" + number + r")\s*(?:dollars?)?",
+        r"total\s*(?:of|is)?\s*\$?\s*(" + number + r")",
+        r"costs?\s*\$?\s*(" + number + r")",
     ]
 
     for pattern in contextual_patterns:
