@@ -1,3 +1,8 @@
+<!-- Modified for guardrail benchmarking (see GUARDBENCH_CHANGES.md) -->
+> **Extended VLMEvalKit – HDVD and Guardrails.** This fork adds guardrail benchmark datasets (hallucination, scene-text
+> injection, prompt sensitivity, over-blocking, distribution shift, temporal), guarded models and paired statistics.
+> Start at [`docs/guardbench/README.md`](docs/guardbench/README.md) for what was added and how the datasets are built.
+
 ![LOGO](http://opencompass.openxlab.space/utils/MMLB.jpg)
 
 <b>A Toolkit for Evaluating Large Vision-Language Models. </b>
