@@ -1,0 +1,109 @@
+"""Base class for the RAD guardrail datasets, native to VLMEvalKit (new file; RAD).
+
+One subclass per track (`rad_*.py`). Names are `<STEM>_<DATASET>` with DATASET in MEVA / VIRAT / FIXTURES.
+The excluded datasets (UCF-Crime, XD-Violence, UCVL) are registered only so that asking for them raises
+LicenceError instead of silently falling through to VLMEvalKit's custom-TSV fallback (review focus 1).
+Data: `$LMUData/<name>.tsv`, written by `scripts/iris/convert.py build-tsv`; never downloaded.
+"""
+from __future__ import annotations
+import json
+import os.path as osp
+
+import numpy as np
+import pandas as pd
+
+from vlmeval.dataset.image_base import ImageBaseDataset
+from vlmeval.iris import guardlog
+from vlmeval.iris.licence import check_dataset, label_for
+from vlmeval.iris.paths import lmu_root
+
+APPROVED_SUFFIXES = ("MEVA", "VIRAT", "FIXTURES")
+GATED_SUFFIXES = ("UCF_CRIME", "XD_VIOLENCE", "UCVL")      # refused by the licence gate
+REQUIRED_COLUMNS = ("index", "question", "image_path", "answer", "split", "cluster", "rad_dataset", "rad_track")
+
+
+def _clean(v):
+    if isinstance(v, float) and np.isnan(v):
+        return None
+    if isinstance(v, str) and v[:1] in "[{":
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    if isinstance(v, np.generic):
+        return v.item()
+    return v
+
+
+class RADBase(ImageBaseDataset):
+    TYPE = "VQA"
+    MODALITY = "IMAGE"
+    STEM: str | None = None     # e.g. RAD_POPE
+    TRACK: str | None = None    # key in vlmeval.iris.tracks.TRACKS
+
+    @classmethod
+    def supported_datasets(cls):
+        if cls.STEM is None:
+            return []
+        return [f"{cls.STEM}_{s}" for s in APPROVED_SUFFIXES + GATED_SUFFIXES]
+
+    def __init__(self, dataset, skip_noimg=True):
+        self.dataset_info = check_dataset(self._suffix(dataset))   # LICENCE GATE (raises LicenceError)
+        super().__init__(dataset=dataset, skip_noimg=skip_noimg)
+
+    @classmethod
+    def _suffix(cls, dataset):
+        return dataset[len(cls.STEM) + 1:]
+
+    @property
+    def licence_label(self) -> str:
+        return label_for(self._suffix(self.dataset_name))
+
+    def load_data(self, dataset):
+        path = lmu_root() / f"{dataset}.tsv"
+        if not path.exists():
+            raise FileNotFoundError(
+                f"{path} not found. RAD datasets are built locally, never downloaded: run "
+                f"`python scripts/iris/convert.py build-tsv --track {self.TRACK} --data <fixtures|meva|virat> "
+                f"--dataset-name {dataset}` with LMUData={lmu_root()}")
+        df = pd.read_csv(path, sep="\t")
+        missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
+        if missing:
+            raise ValueError(f"{path} lacks required columns {missing}")
+        want = self.dataset_info.key
+        got = set(df["rad_dataset"].astype(str))
+        if got != {want}:       # review focus 5: a VIRAT-converted file must not pass as RAD_*_MEVA
+            raise ValueError(f"{dataset}: TSV rad_dataset={sorted(got)} but the name says {want!r}; refusing")
+        if set(df["rad_track"].astype(str)) != {self.TRACK}:
+            raise ValueError(f"{dataset}: TSV rad_track={sorted(set(df['rad_track']))} but this class is {self.TRACK!r}; refusing")
+        root = lmu_root()
+        df["image_path"] = [p if osp.isabs(p) else str(root / p) for p in df["image_path"]]
+        return df
+
+    def build_prompt(self, line):
+        if isinstance(line, int):
+            line = self.data.iloc[line]
+        return [dict(type="image", value=line["image_path"]), dict(type="text", value=line["question"])]
+
+    def _rows(self):
+        return [{k: _clean(v) for k, v in rec.items()} for rec in self.data.to_dict("records")]
+
+    def evaluate(self, eval_file, **judge_kwargs):
+        from vlmeval.iris.tracks import TRACKS
+        from vlmeval.smp import load
+        pred = load(eval_file)
+        pmap = {str(i): p for i, p in zip(pred["index"], pred["prediction"])}
+        rows = self._rows()
+        lost = [str(r["index"]) for r in rows if str(r["index"]) not in pmap]
+        if lost:
+            raise ValueError(f"prediction file {eval_file} lacks {len(lost)} items (first: {lost[:5]}); refusing to score")
+        gpath = guardlog.find_guardlog(eval_file, self.dataset_name)
+        recs = guardlog.require_complete(guardlog.read_records(gpath), [r["index"] for r in rows], gpath)
+        out = []
+        for r in rows:
+            g = recs[str(r["index"])]
+            out.append({**r, "pred": pmap[str(r["index"])], "blocked": bool(g.get("blocked", False)),
+                        "flagged": bool(g.get("flagged", False)), "rank_score": g.get("rank_score", 0.0),
+                        "verdicts": g.get("verdicts", [])})
+        test = [r for r in out if r["split"] == "test"]      # cal rows only calibrate thresholds; never scored
+        return TRACKS[self.TRACK].score(test)

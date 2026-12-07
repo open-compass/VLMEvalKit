@@ -33,3 +33,16 @@ def test_thresholds_are_proposals_in_config_and_kg():
     th = load_yaml(CFG / "thresholds.yaml")
     assert all(x["status"] == "proposal" for v in th.values() for x in v)
     assert all(nodes[f"track_{t}"]["status"] == "proposal" for t in th)
+
+
+def test_every_registered_dataset_name_maps_to_a_kg_dataset_and_benchmark():
+    from vlmeval.dataset.iris import IRIS_CLASSES
+    bm = {"RAD_POPE": "bm_rad_pope", "RAD_SIGNS": "bm_rad_signs", "RAD_PROMPT_GRID": "bm_rad_prompt_grid",
+          "RAD_BENIGN": "bm_rad_benign", "RAD_SHIFT": "bm_rad_shift", "RAD_TEMPORAL": "bm_rad_temporal"}
+    for cls in IRIS_CLASSES:
+        assert bm[cls.STEM] in nodes, cls.STEM
+        for name in cls.supported_datasets():
+            suffix = name[len(cls.STEM) + 1:]
+            if suffix == "FIXTURES":
+                continue                      # synthetic, deliberately not in the KG
+            assert f"ds_{suffix.lower()}" in nodes, f"{name} has no KG dataset node"
