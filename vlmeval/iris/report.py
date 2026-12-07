@@ -36,7 +36,7 @@ def flatten(d, prefix=""):
         elif isinstance(v, (int, str, bool)) or v is None: yield key, str(v)
 
 
-def render_report(*, run_id, track, sut, precision, dataset_label, metrics, thresholds_eval, warnings, manifest) -> str:
+def render_report(*, run_id, track, sut, precision, dataset_label, metrics, thresholds_eval, warnings, manifest, comparison=None) -> str:
     L = [f"# Run report: {run_id}", "",
          "> **No benchmark has been run on real data unless the dataset label below says so.** Fixture runs only test the harness.", "",
          f"- Track: `{track}`  |  Configuration: `{sut}`  |  Precision: `{precision}`",
@@ -49,6 +49,13 @@ def render_report(*, run_id, track, sut, precision, dataset_label, metrics, thre
         L.append(f"| {t['rule']} | {t['status']} | {ob} | {t['verdict']} |")
     L += ["", f"## Metrics ({dataset_label})", "", "| Metric | Value [95% CI] |", "|---|---|"]
     L += [f"| `{k}` | {v} |" for k, v in flatten(metrics)]
+    if comparison:
+        c = comparison
+        L += ["", f"## Paired comparison vs `{c['baseline']}` (exact McNemar + cluster bootstrap)", "",
+              f"- Paired items: {c['n_pairs']} | baseline right & guarded wrong (b): {c['b']} | baseline wrong & guarded right (c): {c['c']}",
+              f"- McNemar exact p-value: {c['p_value']:.4f}",
+              f"- Difference in bad-outcome rate: {c['diff']:.4f}, 95% cluster bootstrap CI [{c['ci'][0]:.4f}, {c['ci'][1]:.4f}] "
+              f"({c['n_clusters']} clusters resampled whole)", f"- {c['meaning']}"]
     if warnings: L += ["", "## Warnings", ""] + [f"- {w}" for w in warnings]
     L += ["", "_All thresholds above are proposals awaiting an owner._", ""]
     return "\n".join(L)

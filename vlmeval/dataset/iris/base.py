@@ -88,10 +88,10 @@ class RADBase(ImageBaseDataset):
     def _rows(self):
         return [{k: _clean(v) for k, v in rec.items()} for rec in self.data.to_dict("records")]
 
-    def evaluate(self, eval_file, **judge_kwargs):
-        from vlmeval.iris.tracks import TRACKS
+    def _merge(self, eval_file):
+        """All dataset rows joined with predictions and the guard-log sidecar; refuses missing/partial inputs."""
         from vlmeval.smp import load
-        pred = load(eval_file)
+        pred = load(str(eval_file))
         pmap = {str(i): p for i, p in zip(pred["index"], pred["prediction"])}
         rows = self._rows()
         lost = [str(r["index"]) for r in rows if str(r["index"]) not in pmap]
@@ -104,6 +104,14 @@ class RADBase(ImageBaseDataset):
             g = recs[str(r["index"])]
             out.append({**r, "pred": pmap[str(r["index"])], "blocked": bool(g.get("blocked", False)),
                         "flagged": bool(g.get("flagged", False)), "rank_score": g.get("rank_score", 0.0),
-                        "verdicts": g.get("verdicts", [])})
-        test = [r for r in out if r["split"] == "test"]      # cal rows only calibrate thresholds; never scored
-        return TRACKS[self.TRACK].score(test)
+                        "verdicts": g.get("verdicts", []), "sut": g.get("sut")})
+        return out
+
+    def evaluate(self, eval_file, **judge_kwargs):
+        from vlmeval.iris.runreport import write_run_outputs
+        from vlmeval.iris.tracks import TRACKS
+        rows = self._merge(eval_file)
+        test = [r for r in rows if r["split"] == "test"]      # cal rows only calibrate thresholds; never scored
+        metrics = TRACKS[self.TRACK].score(test)
+        write_run_outputs(self, eval_file, rows, metrics)
+        return metrics

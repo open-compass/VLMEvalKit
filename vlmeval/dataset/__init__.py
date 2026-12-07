@@ -402,6 +402,7 @@ CUSTOM_DATASET = [
 DATASET_COLLECTION = [ConcatDataset, ConcatVideoDataset]
 
 from .iris import IRIS_CLASSES  # Modified by RAD for IRIS Mind: RAD guardrail datasets (see IRIS_CHANGES.md)
+globals().update({c.__name__: c for c in IRIS_CLASSES})  # run.py does `from vlmeval.dataset import *`
 
 DATASET_CLASSES = IMAGE_DATASET + VIDEO_DATASET + AUDIO_DATASET + TEXT_DATASET + CUSTOM_DATASET + DATASET_COLLECTION + IRIS_CLASSES  # noqa: E501
 SUPPORTED_DATASETS = []

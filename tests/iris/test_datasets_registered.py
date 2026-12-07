@@ -136,3 +136,9 @@ def test_evaluate_refuses_without_complete_guard_log(lmu, tmp_path, mode, pat):
     ds, _, _, eval_file = _make_run(lmu, tmp_path, "RAD_POPE_FIXTURES", "t1", log=mode)
     with pytest.raises(guardlog.GuardLogError, match=pat):
         ds.evaluate(str(eval_file))
+
+
+def test_star_import_exposes_our_classes_run_py_does_this():
+    ns = {}
+    exec("from vlmeval.dataset import *", ns)
+    assert all(c.__name__ in ns for c in __import__("vlmeval.dataset.iris", fromlist=["x"]).IRIS_CLASSES)
