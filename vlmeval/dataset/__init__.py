@@ -95,6 +95,7 @@ from .miabench import MIABench
 from .mindcubebench import MindCubeBench
 from .mlvu import MLVU, MLVU_MCQ, MLVU_OpenEnded
 from .mmalignbench import MMAlignBench
+from .mmar import MMARDataset
 from .mmbench_video import MMBenchVideo
 from .mmesci import MMESCIDataset
 from .mmgenbench import MMGenBench
@@ -388,7 +389,7 @@ VIDEO_DATASET += [
     SiteBenchVideo, VsiBench, VsiSuperRecall, VsiSuperCount, MMSIVideoBench, STIBench, DSRBench
 ]  # noqa: E501
 
-AUDIO_DATASET = [MMSUDataset]
+AUDIO_DATASET = [MMSUDataset, MMARDataset]
 
 TEXT_DATASET = [
     TextMCQDataset, SGI_Bench_Wet_Experiment, SGI_Bench_Dry_Experiment,
