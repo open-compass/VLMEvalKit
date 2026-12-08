@@ -7,6 +7,20 @@ from vlmeval.smp import load
 
 MMVET_IMAGE_TOKEN = '<image>'
 
+# Verbatim from the official MM-Vet v2 evaluator (v2/mm-vet-v2_evaluator.py).
+MMVET_V2_PROMPT = """Compare the ground truth and prediction from AI models, to give a correctness score for the prediction. <image> in the question indicates where an image is. <AND> in the ground truth means it is totally right only when all elements in the ground truth are present in the prediction, and <OR> means it is totally right when any one element in the ground truth is present in the prediction. The correctness score is 0.0 (totally wrong), 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, or 1.0 (totally right). Just complete the last space of the correctness score.
+
+| Question | Ground truth | Prediction | Correctness |
+| --- | --- | --- | --- |
+| What is x in the equation?<image> | -1 <AND> -5 | x = 3 | 0.0 |
+| What is x in the equation?<image> | -1 <AND> -5 | x = -1 | 0.5 |
+| What is x in the equation?<image> | -1 <AND> -5 | x = -5 | 0.5 |
+| What is x in the equation?<image> | -1 <AND> -5 | x = -5 or 5 | 0.5 |
+| What is x in the equation?<image> | -1 <AND> -5 | x = -1 or x = -5 | 1.0 |
+| Can you explain this meme?<image> | This meme is poking fun at the fact that the names of the countries Iceland and Greenland are misleading. Despite its name, Iceland is known for its beautiful green landscapes, while Greenland is mostly covered in ice and snow. The meme is saying that the person has trust issues because the names of these countries do not accurately represent their landscapes. | The meme talks about Iceland and Greenland. It's pointing out that despite their names, Iceland is not very icy and Greenland isn't very green. | 0.4 |
+| Can you explain this meme?<image> | This meme is poking fun at the fact that the names of the countries Iceland and Greenland are misleading. Despite its name, Iceland is known for its beautiful green landscapes, while Greenland is mostly covered in ice and snow. The meme is saying that the person has trust issues because the names of these countries do not accurately represent their landscapes. | The meme is using humor to point out the misleading nature of Iceland's and Greenland's names. Iceland, despite its name, has lush green landscapes while Greenland is mostly covered in ice and snow. The text 'This is why I have trust issues' is a playful way to suggest that these contradictions can lead to distrust or confusion. The humor in this meme is derived from the unexpected contrast between the names of the countries and their actual physical characteristics. | 1.0 |
+"""
+
 
 def build_mmvet_gpt4_prompt(line):
     question = line['question']
@@ -66,6 +80,51 @@ def MMVet_auxeval(model, line):
     retry = 5
     for i in range(retry):
         output = model.generate(prompt, temperature=i * 0.5)
+        score = float_cvt(output)
+        if score is None:
+            log += f'Try {i}: output is {output}, failed to parse.\n'
+        elif not isfinite(score) or score < 0 or score > 1:
+            log += f'Try {i}: output is {output}, invalid score: {score}.\n'
+        else:
+            log += 'Succeed'
+            return dict(log=log, score=score)
+    log += 'All 5 retries failed.\n'
+    return dict(log=log, score=0.0)
+
+
+def build_mmvet_v2_gpt4_prompt(line):
+    """Build the official MM-Vet v2 judge prompt for one graded sample."""
+    question = line['question']
+    gt = '' if pd.isna(line['answer']) else str(line['answer'])
+    prediction = str(line['prediction'])
+    return MMVET_V2_PROMPT + '| ' + ' | '.join([
+        question.replace('\n', '<br>'),
+        gt.replace('<AND>', ' <AND> ').replace('<OR>', ' <OR> ').replace('\n', '<br>'),
+        prediction.replace('\n', '<br>'),
+        '',
+    ])
+
+
+def MMVetV2_auxeval(model, line):
+    """Grade one MM-Vet v2 sample the way the official evaluator does.
+
+    The official script reads the first space-separated token of the reply. After a parse
+    failure it re-asks with a digit hint at +0.5 temperature, and records 0.0 once the hinted
+    attempts run out.
+    """
+
+    def float_cvt(s):
+        try:
+            return float(s.split(' ')[0].strip())
+        except (IndexError, ValueError):
+            return None
+
+    prompt = build_mmvet_v2_gpt4_prompt(line)
+    hint = '\n\nPredict the correctness of the answer (digit): '
+    log = ''
+    retry = 5
+    for i in range(retry):
+        output = model.generate(prompt if i == 0 else prompt + hint, temperature=i * 0.5)
         score = float_cvt(output)
         if score is None:
             log += f'Try {i}: output is {output}, failed to parse.\n'

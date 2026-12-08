@@ -2140,6 +2140,7 @@ class MMVet(ImageBaseDataset):
     def evaluate(self, eval_file, **judge_kwargs):
         from .utils.mmvet import MMVet_acc, MMVet_auxeval
 
+        auxeval = getattr(self, 'AUXEVAL', MMVet_auxeval)
         model = judge_kwargs['model']
         storage = get_intermediate_file_path(eval_file, f'_{model}')
         tmp_file = get_intermediate_file_path(eval_file, f'_{model}', 'pkl')
@@ -2160,7 +2161,7 @@ class MMVet(ImageBaseDataset):
 
             if len(indices):
                 new_results = track_progress_rich(
-                    MMVet_auxeval,
+                    auxeval,
                     tups,
                     nproc=nproc,
                     chunksize=nproc,

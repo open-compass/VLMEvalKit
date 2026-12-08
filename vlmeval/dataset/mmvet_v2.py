@@ -12,7 +12,7 @@ import portalocker
 from vlmeval.smp import LMUDataRoot, download_file, load, md5, read_ok, toliststr
 from .image_vqa import MMVet
 from .utils import warn_if_judge_model_changed
-from .utils.mmvet import MMVET_IMAGE_TOKEN
+from .utils.mmvet import MMVET_IMAGE_TOKEN, MMVetV2_auxeval
 
 RELEASE_SHA256 = '61498f87c70625079711d08d3bc47746543bf5e75349780b5929763abea67347'
 IMAGE_FILENAME = re.compile(r'v2_[0-9]+_[0-9]+\.(?:png|jpe?g)')
@@ -50,8 +50,11 @@ def _write_mmvet_v2_tsv(archive_path, tsv_path):
 class MMVetV2(MMVet):
     """MM-Vet v2 with interleaved image and text prompts."""
 
-    # The authors' GPT-4 snapshot has retired. Use its documented OpenAI replacement.
-    DEFAULT_JUDGE_MODEL = 'gpt-5.6-sol'
+    # The authors' GPT-4 snapshot has retired. The judge only scores 0-1 correctness, so the
+    # cheaper default is enough; override it with --judge.
+    DEFAULT_JUDGE_MODEL = 'gpt-6-luna'
+    # Grade with the official v2 judge prompt instead of the v1 one.
+    AUXEVAL = staticmethod(MMVetV2_auxeval)
     AGGREGATION_OPTIONS = {'extra_capabilities': ('seq', ), 'separate_category_scores': True}
     force_use_dataset_prompt = True
 
@@ -106,6 +109,8 @@ class MMVetV2(MMVet):
         for i, part in enumerate(parts):
             if i:
                 messages.append(dict(type='image', value=paths[i - 1]))
+            # The official inference strips every <IMG> segment.
+            part = part.strip()
             if part:
                 messages.append(dict(type='text', value=part))
         return messages
