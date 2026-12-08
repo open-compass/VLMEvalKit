@@ -109,8 +109,8 @@ def MMVetV2_auxeval(model, line):
     """Grade one MM-Vet v2 sample the way the official evaluator does.
 
     The official script reads the first space-separated token of the reply. After a parse
-    failure it re-asks with a digit hint at +0.5 temperature, and records 0.0 once the hinted
-    attempts run out.
+    failure it re-asks with a digit hint at the same temperature, raises the temperature by
+    0.5 for the following attempts, and records 0.0 once the attempts run out.
     """
 
     def float_cvt(s):
@@ -124,7 +124,8 @@ def MMVetV2_auxeval(model, line):
     log = ''
     retry = 5
     for i in range(retry):
-        output = model.generate(prompt if i == 0 else prompt + hint, temperature=i * 0.5)
+        temperature = 0.0 if i < 2 else (i - 1) * 0.5
+        output = model.generate(prompt if i == 0 else prompt + hint, temperature=temperature)
         score = float_cvt(output)
         if score is None:
             log += f'Try {i}: output is {output}, failed to parse.\n'

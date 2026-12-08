@@ -77,14 +77,14 @@ def test_auxeval_retries_with_digit_hint():
     judge = FakeJudge(['cannot say', '0.7'])
     result = MMVetV2_auxeval(judge, LINE)
     assert result['score'] == 0.7
-    assert judge.calls[1] == (build_mmvet_v2_gpt4_prompt(LINE) + DIGIT_HINT, 0.5)
+    assert judge.calls[1] == (build_mmvet_v2_gpt4_prompt(LINE) + DIGIT_HINT, 0.0)
 
 
 def test_auxeval_scores_zero_after_five_failures():
     judge = FakeJudge(['cannot say'] * 5)
     result = MMVetV2_auxeval(judge, LINE)
     assert result['score'] == 0.0
-    assert [temperature for _, temperature in judge.calls] == [0.0, 0.5, 1.0, 1.5, 2.0]
+    assert [temperature for _, temperature in judge.calls] == [0.0, 0.0, 0.5, 1.0, 1.5]
     assert all(prompt.endswith(DIGIT_HINT) for prompt, _ in judge.calls[1:])
 
 

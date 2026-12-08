@@ -31,7 +31,9 @@ def _write_mmvet_v2_tsv(archive_path, tsv_path):
         writer = csv.writer(target, delimiter='\t', lineterminator='\n', quoting=csv.QUOTE_ALL)
         writer.writerow(['index', 'image', 'image_path', 'question', 'answer', 'category'])
         for sample_id, record in records.items():
-            parts = record['question'].strip().split('<IMG>')
+            # Keep the release's own whitespace: the official judge prompt uses the raw question,
+            # while build_prompt strips every text segment for inference.
+            parts = record['question'].split('<IMG>')
             image_names = [part for part in parts if IMAGE_FILENAME.fullmatch(part)]
             images = [
                 base64.b64encode(archive.read(f'mm-vet-v2/images/{name}')).decode('ascii') for name in image_names
@@ -60,7 +62,7 @@ class MMVetV2(MMVet):
 
     # Convert the authors' release into a self-contained TSV on first use.
     DATASET_URL = {'MMVetV2': 'https://github.com/yuweihao/MM-Vet/releases/download/v2/mm-vet-v2.zip'}
-    DATASET_MD5 = {'MMVetV2': '043bf1a45f6e8303e4fd65c90facb941'}
+    DATASET_MD5 = {'MMVetV2': '5c54e79096824b4c41f0dc7adc6027d4'}
 
     def load_data(self, dataset):
         data_root = Path(LMUDataRoot())
