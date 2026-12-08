@@ -53,6 +53,7 @@ if LOCAL_WORLD_SIZE > 1 and len(GPU_LIST):
 
 from vlmeval.config import supported_VLM
 from vlmeval.dataset import build_dataset
+from vlmeval.dataset.utils.repeat import wrap_dataset_runs
 from vlmeval.inference import infer_data_job
 from vlmeval.inference_mt import infer_data_job_mt
 from vlmeval.inference_video import infer_data_job_video
@@ -396,6 +397,8 @@ def get_judge_kwargs(args, *, dataset):
         judge_kwargs['api_base'] = f"{args.judge_base_url.rstrip('/')}/chat/completions"
     if args.judge_key:
         judge_kwargs['key'] = args.judge_key
+    if args.judge_model_class is not None:
+        judge_kwargs['model_class'] = args.judge_model_class
 
     if args.judge is not None:
         judge_kwargs['model'] = args.judge
@@ -547,6 +550,11 @@ You can launch the evaluation by setting either --data and --model or --config.
         action='store_true',
         help='[Deprecated] Ignore failed indices, it is the default behavior now. '
         'Use `--keep-failed` to disable it.')
+    parser.add_argument(
+        '--n-runs', type=int, default=None,
+        help='Run every question N times and report the merged metrics (avg@N, plus pass@N / pass^N for '
+        'datasets that support it). Defaults to the dataset\'s own default (1 unless it says otherwise). '
+        'N > 1 needs a sampling model (temperature > 0).')
     parser.add_argument('--reuse', action='store_true')
     parser.add_argument(
         '--reuse-aux',
@@ -562,6 +570,9 @@ You can launch the evaluation by setting either --data and --model or --config.
     parser.add_argument('--judge', type=str, default=None)
     parser.add_argument('--judge-args', type=str, default=None, help='Judge arguments in JSON format')
     parser.add_argument('--judge-base-url', type=str, default=None, help='Base URL of judge API')
+    parser.add_argument('--judge-model-class', type=str, default=None,
+                        help='API model class in vlmeval.api used to build the judge model '
+                             '(default: None, chosen automatically from the judge model name).')
     parser.add_argument('--judge-key', type=str, default=None, help='API key for judge model')
     parser.add_argument('--judge-api-nproc', type=int, default=None,
                         help='Parallel API calling for judger (defaults to follow --api-nproc)')
@@ -743,7 +754,8 @@ def run_local_mode(args):
                         dataset = build_dataset_from_spec(spec, extra_kwargs=dataset_kwargs)
                     dist.barrier()
 
-                dataset = build_dataset_from_spec(spec, extra_kwargs=dataset_kwargs)
+                dataset = wrap_dataset_runs(
+                    build_dataset_from_spec(spec, extra_kwargs=dataset_kwargs), args.n_runs)
                 dataset_class_name = get_effective_dataset_class_name(spec, dataset)
                 if dataset is None:
                     logger.error(f'Dataset {dataset_name} is not valid, will be skipped. ')
@@ -1174,7 +1186,8 @@ def run_api_mode(args):
 
         try:
             dataset_kwargs = get_dataset_build_kwargs(ds_name, model_name)
-            dataset = build_dataset_from_spec(spec, extra_kwargs=dataset_kwargs)
+            dataset = wrap_dataset_runs(
+                build_dataset_from_spec(spec, extra_kwargs=dataset_kwargs), args.n_runs)
             dataset_class_name = get_effective_dataset_class_name(spec, dataset)
 
             if dataset is None:
@@ -1251,6 +1264,8 @@ def run_api_mode(args):
             # Complete the dataset config
             if dataset.MODALITY == 'VIDEO':
                 dataset_type = 'video'
+            elif dataset.MODALITY == 'AUDIO':
+                dataset_type = 'audio'
             elif dataset.TYPE == 'MT':
                 dataset_type = 'mt'
             else:
