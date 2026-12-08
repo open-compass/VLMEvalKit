@@ -215,26 +215,22 @@ def PhyX_auxeval_MC(model, line):
     log = ''
     retry = 5
 
-    gt_answer = str(line['answer'])
-    prediction = line['prediction']
+    gt_answer = str(line['answer']).strip()
+    prediction = str(line['prediction']).strip()
 
-    tmp = PhyX_process_line_MC(line)
-
-    if tmp["extracted"] == "Fail to Call API":
+    if prediction == FAIL_MSG:
         log += "Fail to Call API"
-        prediction = "Fail to Call API"
-        return dict(log=log, res=0, extracted=prediction)
+        return dict(log=log, res=0, extracted=FAIL_MSG)
 
-    if tmp["extracted"] != "SAME as predict":
-        prediction = tmp["extracted"]
-
-    # match at string level
-    if gt_answer.strip().lower() == prediction.strip().lower():
-        return dict(log="Matched at string level", res=1, extracted=prediction)
-    else:
-        # prediction is A/B/C/D, then labeled as unmatch
-        if prediction.strip() in ["A", "B", "C", "D"]:
-            return dict(log="Unmatched at string level", res=0, extracted=prediction)
+    # A lone option letter is decided by rule. Everything else keeps its raw
+    # text and is handed to the judge as-is: mining a letter out of a rationale
+    # with a positional regex can pick an enumerated distractor and would hide
+    # the reasoning from the judge.
+    letter = normalize_option_letter(prediction)
+    if letter is not None:
+        if letter == gt_answer.upper():
+            return dict(log="Matched at string level", res=1, extracted=letter)
+        return dict(log="Unmatched at string level", res=0, extracted=letter)
 
     prompt = build_phyx_gpt4_prompt_MC(line, prediction)
     for i in range(retry):
@@ -250,7 +246,7 @@ def PhyX_auxeval_MC(model, line):
                 log += "LLM judgement {}".format(res)
                 return dict(log=log, res=0, extracted=prediction)
     log += 'All 5 retries failed.\n'
-    return dict(log=log, res=0, extracted=prediction)
+    return dict(log=log, res=0, extracted=FAIL_MSG)
 
 
 def PhyX_acc(result_file):
@@ -330,6 +326,29 @@ def PhyX_process_line(line):
     return ret
 
 
+# Decoration a model may wrap around a bare option letter: markdown emphasis,
+# quotes, brackets and trailing punctuation. Stripped from both ends before the
+# "exactly one letter" check.
+LETTER_DECORATIONS = (
+    ' \t\r\n"\'`*_~#[](){}<>.,:;!?/\\|-'
+    '\u2018\u2019\u201c\u201d\u2013\u2014\uff08\uff09\u3010\u3011\u300a\u300b'
+)
+
+
+def normalize_option_letter(pred):
+    """Option letter (A-D, upper case) when the prediction is only that letter.
+
+    PhyX's multiple-choice prompt asks for "the correct OPTION LETTER ONLY", so
+    "A", "(A)", "**A**" or "A." can be decided by rule. Anything longer (a
+    rationale, "The correct option is D.", ...) is left to the LLM judge
+    instead of being mined by a positional regex.
+    """
+    stripped = str(pred).strip().strip(LETTER_DECORATIONS)
+    if not re.fullmatch(r'[A-Da-d]', stripped):
+        return None
+    return stripped.upper()
+
+
 def PhyX_process_line_MC(line):
     ret = {}
 
@@ -337,49 +356,21 @@ def PhyX_process_line_MC(line):
 
     ret["index"] = line["index"]
     ret['gt'] = answers
-    ret['pred'] = line['prediction'].strip()
-
-    # A rationale usually enumerates the options before concluding, so anchor
-    # on the LAST trigger word and require the letter to stand alone. The old
-    # re.search with a lazy gap and a bare ([A-D]) returned the first A-D
-    # character after the FIRST trigger word, which on "...each answer choice.
-    # A) 10 N ... the correct option is D." is the "A" of the enumerated
-    # option. The sibling strategy below already takes matches[-1], and the
-    # open-ended PhyX_process_line likewise anchors on the final answer.
-    pattern = r'\b(?:correct|answer|option|Answer|Option|Correct)\b[\s\S]*?\b([A-D])\b'
-    matches = re.findall(pattern, ret['pred'])
-    extracted_answer = matches[-1] if matches else None
-    if extracted_answer is None and re.fullmatch(r'[A-D]', ret['pred'].strip()):
-        # A bare option letter carries no trigger word; get_ICE_MC's example_1
-        # pairs a predicted answer of "A" with judgement 1.
-        extracted_answer = ret['pred'].strip()
+    ret['pred'] = str(line['prediction']).strip()
 
     if ret['pred'] == FAIL_MSG:
         ret['match'] = 0
         ret["extracted"] = "Fail to Call API"
         return ret
 
-    if extracted_answer is not None:
-        # compare string
-        ret["extracted"] = extracted_answer
-        if ret['gt'].strip().lower() == extracted_answer.strip().lower():
-            ret['match'] = 1
-            return ret
-    else:
-        # try another match strategy
-        matches = re.findall(r'([ABCD]):', ret['pred'])
-        if matches:
-            extracted_answer = matches[-1]
-            ret["extracted"] = extracted_answer
-            if ret['gt'].strip().lower() == extracted_answer.strip().lower():
-                ret['match'] = 1
-                return ret
-        else:
-            ret["extracted"] = "SAME as predict"
+    letter = normalize_option_letter(ret['pred'])
+    if letter is not None:
+        ret["extracted"] = letter
+        ret['match'] = int(letter == answers.strip().upper())
+        return ret
 
-    if ret['gt'] + ":" in ret['pred'] or ret['gt'] + "**" in ret['pred'] or "**" + ret['gt'] in ret['pred']:
-        ret['match'] = 1
-    else:
-        ret['match'] = 0
-
+    # Not a lone option letter: the rule based judge declines, and
+    # PhyX_auxeval_MC gives the judge the untouched prediction.
+    ret["extracted"] = "SAME as predict"
+    ret['match'] = 0
     return ret
