@@ -452,7 +452,7 @@ class ImageMCQDataset(ImageBaseDataset):
                     category = item['category']
                     tot[category] += 1
 
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[split_name] += 1
 
@@ -2471,7 +2471,7 @@ class OmniMedVQA(ImageMCQDataset):
     def load_data(self, dataset="OmniMedVQA", repo_id="KKYYKK/OmniMed_VLM"):
 
         dfs = []
-        for part_num in range(1, 15):
+        for part_num in range(1, len(self.DATASET_PART_URL) + 1):
             part_name = f'part_{part_num}'
             url = self.DATASET_PART_URL[part_name]
             tsv_path = osp.join(LMUDataRoot(), f'omnimedbench_{part_name}.tsv')

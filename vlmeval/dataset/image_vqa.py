@@ -712,6 +712,10 @@ class MathVista(ImageBaseDataset):
 
             detailed_result_file = get_intermediate_file_path(eval_file, '_detailed_results')
             dump(data, detailed_result_file)
+        else:
+            detailed_result_file = get_intermediate_file_path(eval_file, '_detailed_results')
+            if not osp.exists(detailed_result_file):
+                dump(data, detailed_result_file)
 
         def MathVista_acc_verifier(result_file):
             from collections import defaultdict
@@ -733,7 +737,7 @@ class MathVista(ImageBaseDataset):
                         skill_list.append(skill)
                     tot[skill] += 1
                 tot[cate] += 1
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[cate] += 1
                     for skill in skills:
@@ -1025,7 +1029,7 @@ class MathVision(ImageBaseDataset):
                 tot['Overall'] += 1
                 tot[cate] += 1
 
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[cate] += 1
 
@@ -1169,7 +1173,7 @@ class LENS(ImageBaseDataset):
                 tot['Overall'] += 1
                 tot[cate] += 1
 
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[cate] += 1
 
