@@ -25,7 +25,64 @@ NEW_EVAL_ID_PATTERN = re.compile(r'^T\d{8}-\d{6}$')
 LEGACY_EVAL_ID_PATTERN = re.compile(r'^T\d{8}_G([0-9a-fA-F]+)$')
 RUN_STATUS_NAME = 'status.json'
 INFER_FAIL_MSG = 'Failed to obtain answer'
+# Excel stores at most 32,767 characters per cell; xlsxwriter silently cuts longer strings.
+XLSX_CELL_LIMIT = 32767
+# Text beyond the limit is written to extra columns named `<column>__xlsx_overflow_<k>`
+# and joined back by `load`.
+XLSX_OVERFLOW_TAG = '__xlsx_overflow_'
 logger = get_logger(__name__)
+
+
+def _split_xlsx_overflow(data):
+    """Move the part of each string cell beyond Excel's per-cell limit into overflow columns."""
+    long_cols = []
+    for col in data.columns:
+        if data[col].dtype != object:
+            continue
+        max_len = max((len(x) for x in data[col] if isinstance(x, str)), default=0)
+        if max_len > XLSX_CELL_LIMIT:
+            long_cols.append((col, max_len))
+    if not long_cols:
+        return data
+
+    data = data.copy()
+    for col, max_len in long_cols:
+        values = list(data[col])
+        n_chunks = -(-max_len // XLSX_CELL_LIMIT)
+        data[col] = [x[:XLSX_CELL_LIMIT] if isinstance(x, str) else x for x in values]
+        for k in range(1, n_chunks):
+            start, end = k * XLSX_CELL_LIMIT, (k + 1) * XLSX_CELL_LIMIT
+            data[f'{col}{XLSX_OVERFLOW_TAG}{k}'] = [
+                x[start:end] if isinstance(x, str) and len(x) > start else None for x in values
+            ]
+        logger.info(
+            f'Column {col!r} has cells longer than the xlsx limit of {XLSX_CELL_LIMIT} characters, '
+            f'the excess is stored in {n_chunks - 1} overflow column(s).'
+        )
+    return data
+
+
+def _join_xlsx_overflow(data):
+    """Inverse of `_split_xlsx_overflow`: append overflow columns to their base column and drop them."""
+    pattern = re.compile(r'^(.+)' + re.escape(XLSX_OVERFLOW_TAG) + r'(\d+)$')
+    groups = {}
+    for col in data.columns:
+        match = pattern.match(str(col))
+        if match and match.group(1) in data.columns:
+            groups.setdefault(match.group(1), []).append((int(match.group(2)), col))
+    if not groups:
+        return data
+
+    for base, parts in groups.items():
+        parts = [col for _, col in sorted(parts)]
+        joined = []
+        for i, value in enumerate(data[base]):
+            tails = [data[col].iloc[i] for col in parts]
+            tails = [str(x) for x in tails if not pd.isna(x)]
+            joined.append(value + ''.join(tails) if tails else value)
+        data[base] = joined
+        data = data.drop(columns=parts)
+    return data
 
 
 def decode_img_omni(tup):
@@ -169,7 +226,7 @@ def dump(data, f, **kwargs):
             engine='xlsxwriter',
             engine_kwargs={'options': {'strings_to_formulas': False, 'strings_to_urls': False}},
         ) as writer:
-            data.to_excel(writer, index=False)
+            _split_xlsx_overflow(data).to_excel(writer, index=False)
 
     def dump_csv(data, f, quoting=csv.QUOTE_ALL):
         data.to_csv(f, index=False, encoding='utf-8', quoting=quoting)
@@ -267,7 +324,7 @@ def load(f, fmt=None):
         return data
 
     def load_xlsx(f):
-        return pd.read_excel(f, keep_default_na=False, na_values=[''])
+        return _join_xlsx_overflow(pd.read_excel(f, keep_default_na=False, na_values=['']))
 
     def load_csv(f):
         return pd.read_csv(f, keep_default_na=False, na_values=[''])
