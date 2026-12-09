@@ -14,6 +14,7 @@ import ast
 import json
 import re
 import string
+import warnings
 from collections import deque
 from itertools import product
 from typing import Any, Callable, Optional, Sequence
@@ -32,6 +33,14 @@ try:
     from lynxteds.zss import Node, simple_distance  # the same distances as zss, compiled
 except ImportError:
     from zss import Node, simple_distance
+
+    warnings.warn(
+        "lynxteds is not installed; OCRBench v2 STEDS scoring will use pure-Python zss and be slow. "
+        "For faster scoring, install lynxteds (Python >= 3.10) with: "
+        "pip install 'lynxteds>=0.3.0'",
+        RuntimeWarning,
+        stacklevel=2,
+    )
 
 from vlmeval.dataset.utils.Ocrbench_v2.parallel import parallel_process
 

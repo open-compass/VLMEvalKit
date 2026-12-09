@@ -7,6 +7,7 @@ MIT License
 import ast
 import json
 import re
+import warnings
 from collections import Counter
 from typing import Any, Dict, List, Union
 
@@ -18,6 +19,14 @@ try:
 except ImportError:
     import zss
     from nltk import edit_distance
+
+    warnings.warn(
+        "lynxteds is not installed; CC-OCR KIE scoring will use pure-Python zss and NLTK and be slow. "
+        "For faster scoring, install lynxteds (Python >= 3.10) with: "
+        "pip install 'lynxteds>=0.3.0'",
+        RuntimeWarning,
+        stacklevel=2,
+    )
 
 # local import
 from .common import BaseMetric
