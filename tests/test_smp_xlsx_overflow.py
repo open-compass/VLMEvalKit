@@ -139,3 +139,22 @@ def test_mismatched_overflow_sheet_keeps_all_columns(F, tmp_path):
     wb.save(f)
     back = F.load(f)
     assert list(back.columns) == ['a', 'b', 'a__xlsx_overflow_1']
+
+
+def test_reordered_base_columns_keep_all_columns(F, tmp_path, monkeypatch):
+    # The overflow column stays in place, but its base column has moved: the tail must not be
+    # appended to whichever column now sits at the stored position.
+    _, f = roundtrip(F, tmp_path, pd.DataFrame({'a': ['v' * (LIMIT + 3)], 'b': ['short']}))
+    wb = openpyxl.load_workbook(f)
+    ws = wb[wb.sheetnames[0]]
+    for row in ws.iter_rows(min_col=1, max_col=2):
+        row[0].value, row[1].value = row[1].value, row[0].value
+    wb.save(f)
+    warnings = []
+    monkeypatch.setattr(F.logger, 'warning', lambda msg, *args, **kwargs: warnings.append(msg))
+    back = F.load(f)
+    assert list(back.columns) == ['b', 'a', 'a__xlsx_overflow_1']
+    assert back['b'][0] == 'short'
+    assert back['a'][0] == 'v' * LIMIT
+    assert back['a__xlsx_overflow_1'][0] == 'vvv'
+    assert len(warnings) == 1 and F.XLSX_OVERFLOW_SHEET in warnings[0]

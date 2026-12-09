@@ -97,17 +97,27 @@ def _parse_xlsx_overflow_sheet(meta, columns):
     """
     try:
         rows = [
-            (int(r['overflow_column']), str(r['overflow_name']), int(r['base_column']), int(r['chunk']))
+            (
+                int(r['overflow_column']),
+                str(r['overflow_name']),
+                int(r['base_column']),
+                str(r['base_name']),
+                int(r['chunk']),
+            )
             for _, r in meta.iterrows()
         ]
     except (KeyError, TypeError, ValueError):
         return None
-    overflow_pos = {o for o, _, _, _ in rows}
+    overflow_pos = {o for o, _, _, _, _ in rows}
     n_cols = len(columns)
-    for o, name, b, _ in rows:
-        if not (0 <= o < n_cols and 0 <= b < n_cols) or b in overflow_pos or str(columns[o]) != name:
+    for o, name, b, base_name, _ in rows:
+        if not (0 <= o < n_cols and 0 <= b < n_cols) or b in overflow_pos:
             return None
-    return [(o, b, k) for o, _, b, k in rows] or None
+        # Both the overflow column and its base column must still be where `dump` put them,
+        # e.g. reordering the base columns by hand must not append the text to another column.
+        if str(columns[o]) != name or str(columns[b]) != base_name:
+            return None
+    return [(o, b, k) for o, _, b, _, k in rows] or None
 
 
 def _join_xlsx_overflow(data, rows, raw):
