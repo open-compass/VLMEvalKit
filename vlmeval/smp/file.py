@@ -27,62 +27,124 @@ RUN_STATUS_NAME = 'status.json'
 INFER_FAIL_MSG = 'Failed to obtain answer'
 # Excel stores at most 32,767 characters per cell; xlsxwriter silently cuts longer strings.
 XLSX_CELL_LIMIT = 32767
-# Text beyond the limit is written to extra columns named `<column>__xlsx_overflow_<k>`
-# and joined back by `load`.
+# `dump` writes the text beyond the limit to extra columns appended after the data and lists them,
+# by position, in a hidden sheet. `load` only joins the columns listed there, so files without that
+# sheet, and user columns that merely look like overflow columns, are read unchanged.
 XLSX_OVERFLOW_TAG = '__xlsx_overflow_'
+XLSX_OVERFLOW_SHEET = '__vlmeval_xlsx_overflow__'
+XLSX_OVERFLOW_FIELDS = ['overflow_column', 'overflow_name', 'base_column', 'base_name', 'chunk']
 logger = get_logger(__name__)
 
 
+def _may_hold_text(dtype):
+    return (
+        pd.api.types.is_object_dtype(dtype)
+        or pd.api.types.is_string_dtype(dtype)
+        or isinstance(dtype, pd.CategoricalDtype)
+    )
+
+
 def _split_xlsx_overflow(data):
-    """Move the part of each string cell beyond Excel's per-cell limit into overflow columns."""
+    """Move the part of each string cell beyond Excel's per-cell limit into overflow columns.
+
+    Returns the frame to write and a frame describing the overflow columns (None if there are none).
+    Columns are addressed by position, so duplicate or non-string column names are handled too.
+    """
     long_cols = []
-    for col in data.columns:
-        if data[col].dtype != object:
+    for pos in range(data.shape[1]):
+        column = data.iloc[:, pos]
+        if not _may_hold_text(column.dtype):
             continue
-        max_len = max((len(x) for x in data[col] if isinstance(x, str)), default=0)
+        max_len = max((len(x) for x in column if isinstance(x, str)), default=0)
         if max_len > XLSX_CELL_LIMIT:
-            long_cols.append((col, max_len))
+            long_cols.append((pos, max_len))
     if not long_cols:
-        return data
+        return data, None
 
     data = data.copy()
-    for col, max_len in long_cols:
-        values = list(data[col])
+    taken = {str(col) for col in data.columns}
+    overflow, meta = {}, []
+    for pos, max_len in long_cols:
+        base = data.columns[pos]
+        dtype = data.iloc[:, pos].dtype
+        if isinstance(dtype, pd.CategoricalDtype):
+            dtype = object
+        values = list(data.iloc[:, pos])
+        head = [x[:XLSX_CELL_LIMIT] if isinstance(x, str) else x for x in values]
+        data.isetitem(pos, pd.Series(head, index=data.index, dtype=dtype))
         n_chunks = -(-max_len // XLSX_CELL_LIMIT)
-        data[col] = [x[:XLSX_CELL_LIMIT] if isinstance(x, str) else x for x in values]
         for k in range(1, n_chunks):
+            name = f'{base}{XLSX_OVERFLOW_TAG}{k}'
+            while name in taken:  # never overwrite or shadow an existing column
+                name += '_'
+            taken.add(name)
             start, end = k * XLSX_CELL_LIMIT, (k + 1) * XLSX_CELL_LIMIT
-            data[f'{col}{XLSX_OVERFLOW_TAG}{k}'] = [
-                x[start:end] if isinstance(x, str) and len(x) > start else None for x in values
-            ]
+            overflow[name] = [x[start:end] if isinstance(x, str) and len(x) > start else None for x in values]
+            meta.append([data.shape[1] + len(overflow) - 1, name, pos, str(base), k])
         logger.info(
-            f'Column {col!r} has cells longer than the xlsx limit of {XLSX_CELL_LIMIT} characters, '
+            f'Column {base!r} has cells longer than the xlsx limit of {XLSX_CELL_LIMIT} characters, '
             f'the excess is stored in {n_chunks - 1} overflow column(s).'
         )
-    return data
+    data = pd.concat([data, pd.DataFrame(overflow, index=data.index, dtype=object)], axis=1)
+    return data, pd.DataFrame(meta, columns=XLSX_OVERFLOW_FIELDS)
 
 
-def _join_xlsx_overflow(data):
-    """Inverse of `_split_xlsx_overflow`: append overflow columns to their base column and drop them."""
-    pattern = re.compile(r'^(.+)' + re.escape(XLSX_OVERFLOW_TAG) + r'(\d+)$')
+def _parse_xlsx_overflow_sheet(meta, columns):
+    """Validate the hidden overflow sheet against the header of the data sheet.
+
+    Returns a list of (overflow position, base position, chunk) or None if the sheet does not match,
+    e.g. because the file was edited by hand after `dump`.
+    """
+    try:
+        rows = [
+            (int(r['overflow_column']), str(r['overflow_name']), int(r['base_column']), int(r['chunk']))
+            for _, r in meta.iterrows()
+        ]
+    except (KeyError, TypeError, ValueError):
+        return None
+    overflow_pos = {o for o, _, _, _ in rows}
+    n_cols = len(columns)
+    for o, name, b, _ in rows:
+        if not (0 <= o < n_cols and 0 <= b < n_cols) or b in overflow_pos or str(columns[o]) != name:
+            return None
+    return [(o, b, k) for o, _, b, k in rows] or None
+
+
+def _join_xlsx_overflow(data, rows, raw):
+    """Inverse of `_split_xlsx_overflow`.
+
+    `rows` comes from `_parse_xlsx_overflow_sheet`; `raw` holds the base and overflow columns, sorted by
+    position and read with dtype=object, so that chunks such as '0123' are not parsed as numbers.
+    """
+    positions = sorted({o for o, _, _ in rows} | {b for _, b, _ in rows})
+    column_of = {pos: list(raw.iloc[:, i]) for i, pos in enumerate(positions)}
     groups = {}
-    for col in data.columns:
-        match = pattern.match(str(col))
-        if match and match.group(1) in data.columns:
-            groups.setdefault(match.group(1), []).append((int(match.group(2)), col))
-    if not groups:
-        return data
-
-    for base, parts in groups.items():
-        parts = [col for _, col in sorted(parts)]
+    for o, b, k in rows:
+        groups.setdefault(b, []).append((k, o))
+    for b, parts in groups.items():
+        tails = [column_of[o] for _, o in sorted(parts)]
         joined = []
-        for i, value in enumerate(data[base]):
-            tails = [data[col].iloc[i] for col in parts]
-            tails = [str(x) for x in tails if not pd.isna(x)]
-            joined.append(value + ''.join(tails) if tails else value)
-        data[base] = joined
-        data = data.drop(columns=parts)
-    return data
+        for i, value in enumerate(column_of[b]):
+            tail = ''.join(str(t[i]) for t in tails if not pd.isna(t[i]))
+            joined.append(f'{value}{tail}' if tail else value)
+        data.isetitem(b, pd.Series(joined, index=data.index))
+    overflow_pos = {o for o, _, _ in rows}
+    return data.iloc[:, [pos for pos in range(data.shape[1]) if pos not in overflow_pos]]
+
+
+def _load_xlsx(f):
+    with pd.ExcelFile(f) as xls:
+        data = pd.read_excel(xls, keep_default_na=False, na_values=[''])
+        if XLSX_OVERFLOW_SHEET not in xls.sheet_names:
+            return data
+        meta = pd.read_excel(xls, sheet_name=XLSX_OVERFLOW_SHEET, keep_default_na=False)
+        rows = _parse_xlsx_overflow_sheet(meta, data.columns)
+        if rows is None:
+            logger.warning(f'{f}: ignoring the {XLSX_OVERFLOW_SHEET!r} sheet, it does not match the data sheet.')
+            return data
+        positions = sorted({o for o, _, _ in rows} | {b for _, b, _ in rows})
+        raw = pd.read_excel(xls, usecols=positions, dtype=object, keep_default_na=False, na_values=[''])
+    return _join_xlsx_overflow(data, rows, raw)
 
 
 def decode_img_omni(tup):
@@ -226,7 +288,11 @@ def dump(data, f, **kwargs):
             engine='xlsxwriter',
             engine_kwargs={'options': {'strings_to_formulas': False, 'strings_to_urls': False}},
         ) as writer:
-            _split_xlsx_overflow(data).to_excel(writer, index=False)
+            data, overflow = _split_xlsx_overflow(data)
+            data.to_excel(writer, index=False)
+            if overflow is not None:
+                overflow.to_excel(writer, sheet_name=XLSX_OVERFLOW_SHEET, index=False)
+                writer.sheets[XLSX_OVERFLOW_SHEET].hide()
 
     def dump_csv(data, f, quoting=csv.QUOTE_ALL):
         data.to_csv(f, index=False, encoding='utf-8', quoting=quoting)
@@ -323,9 +389,6 @@ def load(f, fmt=None):
         data = [json.loads(x) for x in lines]
         return data
 
-    def load_xlsx(f):
-        return _join_xlsx_overflow(pd.read_excel(f, keep_default_na=False, na_values=['']))
-
     def load_csv(f):
         return pd.read_csv(f, keep_default_na=False, na_values=[''])
 
@@ -350,7 +413,7 @@ def load(f, fmt=None):
         f = tgt
 
     handlers = dict(
-        pkl=load_pkl, json=load_json, jsonl=load_jsonl, xlsx=load_xlsx,
+        pkl=load_pkl, json=load_json, jsonl=load_jsonl, xlsx=_load_xlsx,
         csv=load_csv, tsv=load_tsv, parquet=load_parquet
     )
     if fmt is not None:
