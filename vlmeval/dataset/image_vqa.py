@@ -615,11 +615,23 @@ class MathVista(ImageBaseDataset):
 
     DEFAULT_JUDGE_MODEL = 'gpt-4o-mini'
 
+    # Keep the original hosted TSV for backward compatibility. The regenerated
+    # variant uses the bytes stored in AI4Math/MathVista without RGB conversion.
+    # Source commit date (UTC): 2024-02-11; the official data is unchanged.
     DATASET_URL = {
         'MathVista_MINI':
-        'https://opencompass.openxlab.space/utils/VLMEval/MathVista_MINI.tsv'
+        'https://opencompass.openxlab.space/utils/VLMEval/MathVista_MINI.tsv',
+        # AI4Math/MathVista@2b6ad69445fbb5695c9b165475e8decdbeb97747
+        'MathVista_MINI_rgba':
+        'https://opencompass.openxlab.space/utils/VLMEval/MathVista_MINI_2b6ad6.tsv',
     }
-    DATASET_MD5 = {'MathVista_MINI': 'f199b98e178e5a2a20e7048f5dcb0464'}
+    DATASET_MD5 = {
+        'MathVista_MINI': 'f199b98e178e5a2a20e7048f5dcb0464',
+        'MathVista_MINI_rgba': 'd5f6f330680fc41d8f8c583838a2ac41',
+    }
+
+    def get_convert_to_rgb(self, dataset):
+        return dataset != 'MathVista_MINI_rgba'
 
     def evaluate(self, eval_file, **judge_kwargs):
         if judge_kwargs.get('use_verifier', False):
@@ -766,6 +778,12 @@ class MathVerse(ImageBaseDataset):
         'https://opencompass.openxlab.space/utils/benchmarks/MathVerse/MathVerse_MINITLite.tsv',  # noqa
         'MathVerse_MINI_Text_Dominant':
         'https://opencompass.openxlab.space/utils/benchmarks/MathVerse/MathVerse_MINITDom.tsv',  # noqa
+        # Keep the hosted TSVs for backward compatibility. This variant preserves
+        # the official encoded image bytes and uses a fresh image root.
+        # Source commit date (UTC): 2025-05-15; the official images are unchanged.
+        # AI4Math/MathVerse@3bc86196678bad115a923d2851c6821dbe235939
+        'MathVerse_MINI_rgba':
+        'https://opencompass.openxlab.space/utils/VLMEval/MathVerse_3bc861.tsv',
     }
     DATASET_MD5 = {
         'MathVerse_MINI': '5017caca32b7fa110c350a1bea861b65',
@@ -775,7 +793,11 @@ class MathVerse(ImageBaseDataset):
         'MathVerse_MINI_Vision_Intensive': '01cbd35be202bb0c4873a4186a63bc19',
         'MathVerse_MINI_Text_Lite': '19e4b13bdd30b89a03b2e358bcfefa04',
         'MathVerse_MINI_Text_Dominant': '4f5cd2fa6630ea00bb11d6fde1f6fe6a',
+        'MathVerse_MINI_rgba': 'a3fc7c5db7caf86cc59e2359ec46d80f',
     }
+
+    def get_convert_to_rgb(self, dataset):
+        return dataset != 'MathVerse_MINI_rgba'
 
     # Given one data record, return the built prompt (a multi-modal message), can override
     def build_prompt(self, line):
@@ -2131,12 +2153,19 @@ class MMVet(ImageBaseDataset):
         'MMVet':
         'https://opencompass.openxlab.space/utils/VLMEval/MMVet.tsv',
         'MMVet_Hard':
-        'https://opencompass.openxlab.space/utils/VLMEval/MMVet_Hard.tsv'
+        'https://opencompass.openxlab.space/utils/VLMEval/MMVet_Hard.tsv',
+        # Source commit date (UTC): 2024-05-31; the official images are unchanged.
+        # yuweihao/MM-Vet_data@2df56155a024929e29ebc01efe288d67eca17f62
+        'MMVet_rgba': 'https://opencompass.openxlab.space/utils/VLMEval/MMVet_2df561.tsv',
     }
     DATASET_MD5 = {
         'MMVet': '748aa6d4aa9d4de798306a63718455e3',
-        'MMVet_Hard': '63a598819a936a2e77c410a78a21ff16'
+        'MMVet_Hard': '63a598819a936a2e77c410a78a21ff16',
+        'MMVet_rgba': '2e91f6fc15288ce4b67c913fafbf8d2c',
     }
+
+    def get_convert_to_rgb(self, dataset):
+        return dataset != 'MMVet_rgba'
 
     # It returns a DataFrame
     @classmethod
