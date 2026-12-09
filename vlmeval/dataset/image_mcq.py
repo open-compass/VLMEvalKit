@@ -452,7 +452,7 @@ class ImageMCQDataset(ImageBaseDataset):
                     category = item['category']
                     tot[category] += 1
 
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[split_name] += 1
 
