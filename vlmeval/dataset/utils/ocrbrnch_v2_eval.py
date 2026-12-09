@@ -4,6 +4,8 @@ import ast
 import json
 import os
 import re
+import sys
+import warnings
 
 import ipdb
 import numpy as np
@@ -25,7 +27,14 @@ try:
     # The same TEDS scores from a compiled kernel; the TEDS imported above is used when lynxteds is not installed.
     from lynxteds import TEDS  # noqa: F811
 except ImportError:
-    pass
+    warnings.warn(
+        f"Using the pure-Python TEDS implementation on Python "
+        f"{sys.version_info.major}.{sys.version_info.minor}; TEDS scoring will be slow. "
+        "For faster scoring, install lynxteds (Python >= 3.10) with: "
+        "pip install 'lynxteds>=0.2.0'",
+        RuntimeWarning,
+        stacklevel=2,
+    )
 
 
 def is_nan_value(value):

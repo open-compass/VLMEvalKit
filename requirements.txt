@@ -25,7 +25,6 @@ levenshtein>=0.27.1
 litellm>=1.55,<1.85
 lpips
 lxml>=6.0.2
-lynxteds>=0.2.0
 math-verify
 matplotlib
 nest_asyncio

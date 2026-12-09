@@ -2,7 +2,9 @@ import copy
 import json
 import pdb
 import random
+import sys
 import time
+import warnings
 from collections import defaultdict, deque
 
 import evaluate
@@ -458,7 +460,14 @@ try:
     # The same TEDS scores from a compiled kernel; the class above is used when lynxteds is not installed.
     from lynxteds import TEDS  # noqa: F811
 except ImportError:
-    pass
+    warnings.warn(
+        f"Using the pure-Python TEDS implementation on Python "
+        f"{sys.version_info.major}.{sys.version_info.minor}; TEDS scoring will be slow. "
+        "For faster scoring, install lynxteds (Python >= 3.10) with: "
+        "pip install 'lynxteds>=0.2.0'",
+        RuntimeWarning,
+        stacklevel=2,
+    )
 
 
 class recogition_end2end_base_dataset():
