@@ -81,9 +81,11 @@ def _split_xlsx_overflow(data):
             start, end = k * XLSX_CELL_LIMIT, (k + 1) * XLSX_CELL_LIMIT
             overflow[name] = [x[start:end] if isinstance(x, str) and len(x) > start else None for x in values]
             meta.append([data.shape[1] + len(overflow) - 1, name, pos, str(base), k])
-        logger.info(
+        logger.warning(
             f'Column {base!r} has cells longer than the xlsx limit of {XLSX_CELL_LIMIT} characters, '
-            f'the excess is stored in {n_chunks - 1} overflow column(s).'
+            f'the excess is stored in {n_chunks - 1} overflow column(s). '
+            'To open the data with other software, use scripts/convert_overflow_xlsx.py to convert this file '
+            'to TSV, CSV, or JSON.'
         )
     data = pd.concat([data, pd.DataFrame(overflow, index=data.index, dtype=object)], axis=1)
     return data, pd.DataFrame(meta, columns=XLSX_OVERFLOW_FIELDS)
