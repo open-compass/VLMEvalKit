@@ -85,6 +85,7 @@ class MMAD(ImageBaseDataset):
     TYPE = 'MCQ'
     force_use_dataset_prompt = True
     PASS_K_HIT_COL = 'hit'
+    PASS_K_DETAIL_FORMAT = 'tsv'
     REPO_ID = 'jiang-cc/MMAD'
     REVISION = '13e5c0e403fb9c9a09babfab20027bc03736fb97'
     SPLITS = {
@@ -173,7 +174,7 @@ class MMAD(ImageBaseDataset):
         data = data.drop(columns=records.columns, errors='ignore').reset_index(drop=True)
         details = pd.concat([data, records], axis=1)
         details['hit'] = details['parsed'] == details['answer']
-        dump(details, get_intermediate_file_path(eval_file, '_results'))
+        dump(details, get_intermediate_file_path(eval_file, '_results', self.PASS_K_DETAIL_FORMAT))
         table = score(details).reset_index(names='source')
         dump(table, get_intermediate_file_path(eval_file, '_acc', 'csv'))
         return table
