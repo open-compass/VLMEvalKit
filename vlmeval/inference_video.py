@@ -79,9 +79,16 @@ def infer_data_api(model, work_dir, model_name, dataset, samples_dict={}, api_np
     if retry_failed:
         res = {k: v for k, v in res.items() if FAIL_MSG not in str(v)}
 
-    structs = [s for i, s in zip(indices, structs) if str(i) not in res]
-    structs = [struct for struct in structs if struct is not None]
-    indices = [i for i in indices if str(i) not in res]
+    # Keep prompts and indices paired: filtering one list but not the other would shift
+    # every following prediction onto the wrong sample.
+    pending = [(i, s) for i, s in zip(indices, structs) if str(i) not in res]
+    missing = [i for i, s in pending if s is None]
+    if missing:
+        raise ValueError(
+            f'{dataset_name}: build_prompt returned None for {len(missing)} samples '
+            f'(e.g. index {missing[0]}). Remove such samples from the dataset instead.')
+    indices = [i for i, _ in pending]
+    structs = [s for _, s in pending]
 
     gen_func = model.generate
     structs = [dict(message=struct, dataset=dataset_name) for struct in structs]
@@ -206,7 +213,10 @@ def infer_data(model, model_name, work_dir, dataset, out_file, verbose=False, ap
                 sample_map[idx], video_llm=getattr(model, 'VIDEO_LLM', False)
             )
         if struct is None:
-            continue
+            # Every sample of this rank must get a prediction (see the final `res` below).
+            raise ValueError(
+                f'{dataset_name}: build_prompt returned None for index {idx}. '
+                'Remove such samples from the dataset instead.')
 
         # If `SKIP_ERR` flag is set, the model will skip the generation if error is encountered
         if os.environ.get('SKIP_ERR', False) == '1':
