@@ -50,6 +50,9 @@ def _collect_streaming_content(response, verbose=False):
             continue
         if telemetry.active() and isinstance(chunk.get('usage'), dict):
             response._vlme_usage = chunk['usage']
+        choices = chunk.get('choices') or []
+        if telemetry.active() and choices and choices[0].get('finish_reason'):
+            response._vlme_finish_reason = choices[0]['finish_reason']
         part = _parse_stream_chunk(chunk)
         if part:
             answer_parts.append(part)

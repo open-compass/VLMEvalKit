@@ -1,6 +1,6 @@
 # API 用量追踪（Usage Trace）
 
-记录被评测 API 模型在推理阶段的每一次请求：token 用量、耗时、状态码和重试情况，并按数据集汇总。默认关闭，不改变预测文件、checkpoint 和评测结果。
+记录被评测 API 模型在推理阶段的每一次请求：token 用量、结束原因、耗时、状态码和重试情况，并按数据集汇总。默认关闭，不改变预测文件、checkpoint 和评测结果。
 
 ## 1. 开启方式
 
@@ -39,6 +39,9 @@ PRED_FORMAT=tsv python run.py --api-mode --trace-usage \
   "request_start": "2026-12-01T12:00:03.512345+08:00",
   "latency_s": 1.84,
   "status_code": 200,
+  "finish_reason": "stop",
+  "error_type": null,
+  "provider_error_code": null,
   "ok": true,
   "request_id": "req_abc123",
   "usage_raw": {"prompt_tokens": 812, "completion_tokens": 5, "total_tokens": 817},
@@ -56,6 +59,9 @@ PRED_FORMAT=tsv python run.py --api-mode --trace-usage \
 | `request_start` | 请求开始的本地时间（带时区，ISO 8601） |
 | `latency_s` | 单次请求耗时，不含重试之间的等待；流式请求包含读取完整个流的时间 |
 | `status_code` | HTTP 状态码；取不到时用大于 0 的 `ret_code`；传输层异常（超时、断连）为 `null` |
+| `finish_reason` | provider 返回的结束原因，例如 `stop`、`end_turn` 或 `completed`；无法获取时为 `null` |
+| `error_type` | 归一化的失败类型：`timeout`、`connection_error`、`http_429`、`context_length_exceeded`、`invalid_request`、`http_4xx`、`http_5xx`、`exception` 或 `empty_response`；成功请求为 `null` |
+| `provider_error_code` | provider 返回的错误 code/type；只有错误文本时，归一化为 `context_length_exceeded`、`rate_limit` 或 `invalid_request`；无法获取时为 `null` |
 | `ok` | `ret_code == 0`，回答非空且不包含 `fail_msg` |
 | `request_id` | 响应头 `x-request-id` / `request-id` 或 SDK 返回的 request id，没有则为 `null` |
 | `usage_raw` | 服务端返回的原始 usage 对象；没有返回则为 `null` |
@@ -67,21 +73,39 @@ PRED_FORMAT=tsv python run.py --api-mode --trace-usage \
 {
   "per_case": {
     "42": {"calls": 2, "failed_calls": 1, "retries": 1,
+           "usage_reported_calls": 1, "usage_missing_calls": 1,
            "prompt_tokens": 812, "completion_tokens": 5, "total_tokens": 817,
-           "reasoning_tokens": 0, "cached_input_tokens": 0, "cache_write_tokens": 0,
+           "reasoning_tokens": null, "cached_input_tokens": null, "cache_write_tokens": null,
+           "token_usage_calls": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 1,
+                                 "reasoning_tokens": 0, "cached_input_tokens": 0,
+                                 "cache_write_tokens": 0},
            "wall_time_s": 9.3}
   },
   "totals": {"calls": 1003, "failed_calls": 3, "retries": 3,
+             "usage_reported_calls": 1000, "usage_missing_calls": 3,
              "prompt_tokens": 812000, "completion_tokens": 5000, "total_tokens": 817000,
-             "reasoning_tokens": 0, "cached_input_tokens": 0, "cache_write_tokens": 0,
+             "reasoning_tokens": null, "cached_input_tokens": null, "cache_write_tokens": null,
+             "token_usage_calls": {"prompt_tokens": 1000, "completion_tokens": 1000,
+                                   "total_tokens": 1000, "reasoning_tokens": 0,
+                                   "cached_input_tokens": 0, "cache_write_tokens": 0},
              "usage_coverage": 1.0},
+  "successful": {"calls": 1000, "prompt_tokens": 812000, "completion_tokens": 5000,
+                 "total_tokens": 817000, "usage_coverage": 1.0},
+  "failed": {"calls": 3, "failed_calls": 3, "prompt_tokens": null,
+             "completion_tokens": null, "total_tokens": null},
+  "retry_attempts": {"calls": 3, "retries": 3, "prompt_tokens": null,
+                      "completion_tokens": null, "total_tokens": null},
   "latency": {"p50": 1.7, "p90": 3.2, "max": 12.4, "mean": 1.9}
 }
 ```
 
 - `calls`：请求数；`failed_calls`：`ok == false` 的请求数；`retries`：`attempt > 0` 的请求数。
-- token 字段只累加服务端实际返回的值，`null` 按 0 计，**不做估算**。失败请求如果返回了 usage，也计入 token 总量。
-- `usage_coverage`：成功请求中返回了 usage 的比例；没有成功请求时为 `null`。
+- `totals` 包含全部请求；`successful` 和 `failed` 按 `ok` 划分；`retry_attempts` 包含所有 `attempt > 0` 的请求，包括最终成功的重试，因此会与前两组重叠。
+- `usage_reported_calls` / `usage_missing_calls`：至少有一个归一化 token 字段有数值的请求数，以及所有归一化字段都为 `null` 的请求数。缺失用量表示未知，不代表请求消耗了 0 个 token；例如中断请求可能已经产生消耗，但 provider 没有返回 usage。
+- token 字段是已知数值的合计，不估算缺失用量。某字段在这一组请求中从未有数值时，合计为 `null`；provider 明确返回 `0` 时仍为 `0`。如果只有部分请求报告了该字段，合计只包含已知值，需结合 `token_usage_calls` 判断覆盖情况。
+- `token_usage_calls`：每个 token 字段有数值的请求数。`total_tokens` 如果由已知的输入和输出 token 推导，也计为有值。
+- 失败请求如果返回了 usage，会计入 `totals` 和 `failed`；重试请求的 usage 也会显示在 `retry_attempts` 中。分组互相重叠，不要把各组再相加。
+- `usage_coverage`：成功请求中至少返回一个可识别 token 字段的比例；没有成功请求时为 `null`。值为 `0` 表示成功请求存在但都没有可识别的 usage。
 - `wall_time_s`：该样本第一次请求开始到最后一次请求结束的时间跨度，包含重试之间的等待。
 - `latency`：所有请求 `latency_s` 的 p50 / p90（线性插值）、最大值和均值。
 - 不计算价格和费用。
@@ -125,11 +149,11 @@ SDK 内部重试通过 httpx 的 event hooks（`sdk_http_hooks()`）和包装后
 | `OpenAISDKWrapper` / `LMDeployAPI` | `requests.post` | 同上 |
 | `OpenAIResponsesWrapper` | OpenAI SDK + httpx | 字符串 log 中序列化的响应 JSON 的 `usage` |
 | `ClaudeSDKWrapper` | Anthropic SDK + httpx | 同上；原有的 token 日志也改为复用 `normalize_usage()` |
-| 其他 `BaseAPI` 子类 | — | `BaseAPI.extract_usage()`：dict log 的 `usage`，或带 `.json()` 的响应的 `usage`；取不到则 `usage_raw = null`，耗时和状态码照常记录 |
+| 其他 `BaseAPI` 子类 | — | `BaseAPI.extract_trace_data()`：从结构化响应中一起提取 usage 和 finish reason；原始 dict log 保留给 agent `extra_records`，不作为 API 元数据解析 |
 
 **流式请求的 `stream_options`。** 追踪开启且 payload 为 `stream=True`、调用方没有自带 `stream_options` 时，`telemetry.streaming_post()` 会加上 `stream_options={"include_usage": true}`，让服务端在最后一个 chunk 返回 usage。如果网关返回 4xx 且错误正文里出现 `stream_options` 或 `include_usage`，会去掉该参数重发一次，两次请求都被记录。其他 4xx（参数错误、上下文超长、图片问题等）原样返回，不会重发。追踪关闭时不添加该参数。
 
-**log 类型保持不变。** Responses 和 Claude SDK 的 `generate_inner` 仍返回字符串 log，usage 由它们各自重写的 `extract_usage()` 从字符串中解析。dict 类型的 log 仍保留给 `BaseAPI.generate()` 中 agent 评测的 `extra_records` 返回路径。
+**log 类型保持不变。** Responses 和 Claude SDK 的 `generate_inner` 仍返回字符串 log；共享的 `extract_trace_data()` 会从该字符串或响应对象中一起解析 usage 和 finish reason。原始 dict log 仍保留给 `BaseAPI.generate()` 中 agent 评测的 `extra_records` 返回路径，不从其中解析 trace 元数据。
 
 ## 6. 续跑（`--reuse`）
 
@@ -144,16 +168,16 @@ SDK 内部重试通过 httpx 的 event hooks（`sdk_http_hooks()`）和包装后
 - **多轮数据集不支持（开启追踪时直接报错）。** `BaseAPI.chat_inner()` 在请求抛异常时会截掉最早的一轮对话再重试，这些截断重试沿用外层 `chat()` 的 `attempt` 编号，不会计入 `retries`，且外层第 0 轮与后续轮次的计数规则不一致。修复前先拒绝这一组合，避免产出错误的统计。
 - **只追踪 `--api-mode` 的推理阶段。** 本地模式和 judge 请求都不追踪。
 - **不计算费用**，也不估算服务端没有返回的 token。
-- **覆盖范围。** `OpenAIWrapper`、`OpenAISDKWrapper`/`LMDeployAPI`、`OpenAIResponsesWrapper`、`ClaudeSDKWrapper` 有回归测试覆盖。其他 provider 能记录耗时和状态码，但 usage 只有在 `BaseAPI.extract_usage()` 能识别其响应时才有值。
+- **覆盖范围。** `OpenAIWrapper`、`OpenAISDKWrapper`/`LMDeployAPI`、`OpenAIResponsesWrapper`、`ClaudeSDKWrapper` 有回归测试覆盖。其他 provider 能记录耗时和状态码；当 `BaseAPI.extract_trace_data()` 能识别其响应时，也会填写相应 trace 元数据。
 
 ## 8. 实现位置
 
 | 位置 | 作用 |
 |---|---|
 | `vlmeval/api/telemetry.py` | 开关、线程本地上下文与收集器、`CallRecord`、usage 归一化、SDK hooks、`streaming_post`、`TraceWriter`、`summarize`、`reuse_traces` |
-| `vlmeval/api/base.py` | `_generate_attempt()` 在追踪开启时用 `telemetry.call()` 包住 `generate_inner()`；默认的 `extract_usage()` |
+| `vlmeval/api/base.py` | `_generate_attempt()` 在追踪开启时用 `telemetry.call()` 包住 `generate_inner()`；共享 `extract_trace_data()` |
 | `vlmeval/api/gpt.py`、`openai_sdk.py` | 改用 `streaming_post()` 发请求；流式时从 chunk 中保存 usage |
-| `vlmeval/api/openai_responses.py`、`claude_sdk.py` | 为 httpx client 挂上 SDK hooks；重写 `extract_usage()` |
+| `vlmeval/api/openai_responses.py`、`claude_sdk.py` | 为 httpx client 挂上 SDK hooks |
 | `vlmeval/inference_api.py` | 每个数据集一个 `TraceWriter`；每个样本推理时设置 `index`/`dataset`/`collect` 上下文，结束后把该线程收集到的记录追加写入；数据集完成后调用 `summarize()` |
 | `vlmeval/smp/file.py` | 续跑时复制旧 trace；`fetch_aux_files()` 排除 trace 文件 |
 | `run.py` | `--trace-usage` 参数；本地模式下关闭追踪；多轮数据集检查 |

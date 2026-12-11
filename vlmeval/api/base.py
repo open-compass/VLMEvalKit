@@ -216,18 +216,77 @@ class BaseAPI:
         system_prompt = '\n'.join(prompt for prompt in prompts if prompt) or None
         return new_message, system_prompt
 
-    def extract_usage(self, log):
-        if isinstance(log, dict):
-            return telemetry.usage_dict(log.get('usage'))
-        usage = getattr(log, '_vlme_usage', None)
-        if isinstance(usage, dict):
-            return usage
-        if hasattr(log, 'json'):
+    def extract_trace_data(self, log):
+        """Extract trace metadata from one API response log."""
+        result = dict(usage_raw=None, finish_reason=None)
+        if log is None or isinstance(log, dict):
+            return result
+
+        result['usage_raw'] = telemetry.usage_dict(getattr(log, '_vlme_usage', None))
+        finish_reason = getattr(log, '_vlme_finish_reason', None)
+        if not finish_reason:
+            finish_reason = getattr(log, 'finish_reason', None) or getattr(log, 'stop_reason', None)
+        if finish_reason:
+            result['finish_reason'] = str(finish_reason)
+
+        usage = getattr(log, 'usage', None)
+        if result['usage_raw'] is None and usage is not None:
+            result['usage_raw'] = telemetry.usage_dict(usage)
+
+        if isinstance(log, str):
             try:
-                return telemetry.usage_dict(log.json().get('usage'))
+                payload = json.loads(log)
+            except (ValueError, TypeError):
+                return result
+        elif hasattr(log, 'model_dump'):
+            try:
+                payload = log.model_dump(mode='json')
             except Exception:
-                pass
-        return None
+                return result
+        elif hasattr(log, 'json'):
+            try:
+                payload = log.json()
+            except Exception:
+                return result
+        else:
+            return result
+
+        if not isinstance(payload, dict):
+            return result
+
+        if result['usage_raw'] is None:
+            result['usage_raw'] = telemetry.usage_dict(payload.get('usage'))
+        if result['finish_reason'] is not None:
+            return result
+
+        for key in ('finish_reason', 'stop_reason'):
+            finish_reason = payload.get(key)
+            if finish_reason:
+                result['finish_reason'] = str(finish_reason)
+                return result
+
+        incomplete_details = payload.get('incomplete_details') or {}
+        finish_reason = incomplete_details.get('reason') if isinstance(incomplete_details, dict) else None
+        if finish_reason:
+            result['finish_reason'] = str(finish_reason)
+            return result
+
+        choices = payload.get('choices') or []
+        if choices and isinstance(choices[0], dict):
+            finish_reason = choices[0].get('finish_reason')
+            if finish_reason:
+                result['finish_reason'] = str(finish_reason)
+                return result
+
+        for item in payload.get('output') or []:
+            if isinstance(item, dict) and item.get('finish_reason'):
+                result['finish_reason'] = str(item['finish_reason'])
+                return result
+
+        finish_reason = payload.get('status')
+        if finish_reason:
+            result['finish_reason'] = str(finish_reason)
+        return result
 
     def _generate_attempt(self, inputs, attempt, kwargs):
         if telemetry.active():

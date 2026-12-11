@@ -1,6 +1,6 @@
 # API Usage Tracing
 
-Records every inference request made by the evaluated API model: token usage, latency, status code and retries, with a per-dataset summary. It is off by default and does not change prediction files, checkpoints or evaluation results.
+Records every inference request made by the evaluated API model: token usage, finish reason, latency, status code and retries, with a per-dataset summary. It is off by default and does not change prediction files, checkpoints or evaluation results.
 
 ## 1. Enabling
 
@@ -39,6 +39,9 @@ The files contain request metadata and the usage reported by the API only — **
   "request_start": "2026-12-01T12:00:03.512345+08:00",
   "latency_s": 1.84,
   "status_code": 200,
+  "finish_reason": "stop",
+  "error_type": null,
+  "provider_error_code": null,
   "ok": true,
   "request_id": "req_abc123",
   "usage_raw": {"prompt_tokens": 812, "completion_tokens": 5, "total_tokens": 817},
@@ -56,6 +59,9 @@ The files contain request metadata and the usage reported by the API only — **
 | `request_start` | Local start time of the request (ISO 8601 with time zone) |
 | `latency_s` | Duration of this single request, excluding waits between retries; for streaming requests it includes reading the whole stream |
 | `status_code` | HTTP status code; falls back to a positive `ret_code`; `null` for transport errors (timeouts, dropped connections) |
+| `finish_reason` | Provider finish/stop reason when returned, such as `stop`, `end_turn` or `completed`; `null` if unavailable |
+| `error_type` | Normalized failure category: `timeout`, `connection_error`, `http_429`, `context_length_exceeded`, `invalid_request`, `http_4xx`, `http_5xx`, `exception` or `empty_response`; `null` for a successful request |
+| `provider_error_code` | Provider error code/type; if the response has only an error message, a normalized `context_length_exceeded`, `rate_limit` or `invalid_request`; `null` if unavailable |
 | `ok` | `ret_code == 0`, the answer is non-empty and does not contain `fail_msg` |
 | `request_id` | The `x-request-id` / `request-id` response header or the request id returned by the SDK, otherwise `null` |
 | `usage_raw` | The raw usage object returned by the server; `null` if none was returned |
@@ -67,20 +73,37 @@ The files contain request metadata and the usage reported by the API only — **
 {
   "per_case": {
     "42": {"calls": 2, "failed_calls": 1, "retries": 1,
+           "usage_reported_calls": 1, "usage_missing_calls": 1,
            "prompt_tokens": 812, "completion_tokens": 5, "total_tokens": 817,
-           "reasoning_tokens": 0, "cached_input_tokens": 0, "cache_write_tokens": 0,
+           "reasoning_tokens": null, "cached_input_tokens": null, "cache_write_tokens": null,
+           "token_usage_calls": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 1,
+                                 "reasoning_tokens": 0, "cached_input_tokens": 0,
+                                 "cache_write_tokens": 0},
            "wall_time_s": 9.3}
   },
   "totals": {"calls": 1003, "failed_calls": 3, "retries": 3,
+             "usage_reported_calls": 1000, "usage_missing_calls": 3,
              "prompt_tokens": 812000, "completion_tokens": 5000, "total_tokens": 817000,
-             "reasoning_tokens": 0, "cached_input_tokens": 0, "cache_write_tokens": 0,
+             "reasoning_tokens": null, "cached_input_tokens": null, "cache_write_tokens": null,
+             "token_usage_calls": {"prompt_tokens": 1000, "completion_tokens": 1000,
+                                   "total_tokens": 1000, "reasoning_tokens": 0,
+                                   "cached_input_tokens": 0, "cache_write_tokens": 0},
              "usage_coverage": 1.0},
+  "successful": {"calls": 1000, "prompt_tokens": 812000, "completion_tokens": 5000,
+                 "total_tokens": 817000, "usage_coverage": 1.0},
+  "failed": {"calls": 3, "failed_calls": 3, "prompt_tokens": null,
+             "completion_tokens": null, "total_tokens": null},
+  "retry_attempts": {"calls": 3, "retries": 3, "prompt_tokens": null,
+                      "completion_tokens": null, "total_tokens": null},
   "latency": {"p50": 1.7, "p90": 3.2, "max": 12.4, "mean": 1.9}
 }
 ```
 
 - `calls`: number of requests; `failed_calls`: requests with `ok == false`; `retries`: requests with `attempt > 0`.
-- Token fields sum only the values actually reported by the server; `null` counts as 0 and **nothing is estimated**. Usage reported for failed requests is included in the token totals.
+- `totals` includes all requests. `successful` and `failed` split them by `ok`; `retry_attempts` includes every request with `attempt > 0`, including retries that eventually succeed, so it overlaps the other two groups.
+- Each group reports its own request counts and token fields. Token fields sum known values only; when a field has no reported value in that group, its sum is `null`. No missing usage is estimated as zero.
+- `usage_reported_calls` / `usage_missing_calls` count requests with at least one normalized token field present and requests with all fields missing. `token_usage_calls` gives coverage for each token field; an inferred `total_tokens` counts as present.
+- Usage returned for failed requests is included in `totals` and `failed`; retry usage is also shown in `retry_attempts`. These are overlapping views of the same requests, so do not add the groups together.
 - `usage_coverage`: fraction of successful requests that reported usage; `null` when there are no successful requests.
 - `wall_time_s`: time from the start of the sample's first request to the end of its last request, including waits between retries.
 - `latency`: p50 / p90 (linear interpolation), max and mean of all requests' `latency_s`.
@@ -125,11 +148,11 @@ If a request raises (`generate_inner` throws), a record with `ok=false` and `sta
 | `OpenAISDKWrapper` / `LMDeployAPI` | `requests.post` | Same as above |
 | `OpenAIResponsesWrapper` | OpenAI SDK + httpx | `usage` in the response JSON serialized into the string log |
 | `ClaudeSDKWrapper` | Anthropic SDK + httpx | Same as above; the existing token log line now also uses `normalize_usage()` |
-| Other `BaseAPI` subclasses | — | `BaseAPI.extract_usage()`: `usage` of a dict log, or of a response with `.json()`; if none is found `usage_raw = null`, while latency and status code are still recorded |
+| Other `BaseAPI` subclasses | — | `BaseAPI.extract_trace_data()` reads usage and finish reason from structured logs; raw dict logs are reserved for agent `extra_records` and are not parsed as API metadata |
 
 **`stream_options` for streaming requests.** When tracing is on, the payload has `stream=True` and the caller has not set `stream_options`, `telemetry.streaming_post()` adds `stream_options={"include_usage": true}` so the server returns usage in the last chunk. If the gateway returns a 4xx whose error body mentions `stream_options` or `include_usage`, the request is resent once without that option and both requests are recorded. Other 4xx errors (invalid parameters, context too long, image problems, etc.) are returned unchanged and are not resent. With tracing off the option is not added.
 
-**Log types are unchanged.** `generate_inner` of Responses and Claude SDK still returns a string log, and usage is parsed from that string by their overridden `extract_usage()`. Dict logs remain reserved for the agent-evaluation `extra_records` return path in `BaseAPI.generate()`.
+**Log types are unchanged.** `generate_inner` of Responses and Claude SDK still returns a string log. The shared `extract_trace_data()` parses usage and finish reason together from that string or from a response object. Raw dict logs remain reserved for the agent-evaluation `extra_records` return path in `BaseAPI.generate()` and are not inspected for trace metadata.
 
 ## 6. Resuming (`--reuse`)
 
@@ -144,16 +167,16 @@ If a request raises (`generate_inner` throws), a record with `ok=false` and `sta
 - **Multi-turn datasets are not supported (an error is raised when tracing is on).** When a request raises, `BaseAPI.chat_inner()` drops the earliest conversation turn and retries. Those truncation retries reuse the `attempt` number of the outer `chat()` loop, so they are not counted in `retries`, and the counting differs between outer round 0 and later rounds. Until this is fixed, the combination is rejected instead of producing wrong statistics.
 - **Only inference in `--api-mode` is traced.** Neither local mode nor judge requests are traced.
 - **Costs are not computed**, and tokens not reported by the server are not estimated.
-- **Coverage.** `OpenAIWrapper`, `OpenAISDKWrapper`/`LMDeployAPI`, `OpenAIResponsesWrapper` and `ClaudeSDKWrapper` are covered by regression tests. Other providers record latency and status codes, but usage is only filled in when `BaseAPI.extract_usage()` recognizes their response.
+- **Coverage.** `OpenAIWrapper`, `OpenAISDKWrapper`/`LMDeployAPI`, `OpenAIResponsesWrapper` and `ClaudeSDKWrapper` are covered by regression tests. Other providers record latency and status codes, while trace metadata is filled in when `BaseAPI.extract_trace_data()` recognizes their response.
 
 ## 8. Implementation
 
 | Location | Role |
 |---|---|
 | `vlmeval/api/telemetry.py` | Switch, thread-local context and collector, `CallRecord`, usage normalization, SDK hooks, `streaming_post`, `TraceWriter`, `summarize`, `reuse_traces` |
-| `vlmeval/api/base.py` | `_generate_attempt()` wraps `generate_inner()` with `telemetry.call()` when tracing is on; default `extract_usage()` |
+| `vlmeval/api/base.py` | `_generate_attempt()` wraps `generate_inner()` with `telemetry.call()` when tracing is on; shared `extract_trace_data()` |
 | `vlmeval/api/gpt.py`, `openai_sdk.py` | Send requests through `streaming_post()`; keep usage from the stream chunk when streaming |
-| `vlmeval/api/openai_responses.py`, `claude_sdk.py` | Attach SDK hooks to the httpx client; override `extract_usage()` |
+| `vlmeval/api/openai_responses.py`, `claude_sdk.py` | Attach SDK hooks to the httpx client |
 | `vlmeval/inference_api.py` | One `TraceWriter` per dataset; set the `index`/`dataset`/`collect` context for each sample's inference, then append the records collected on that thread; call `summarize()` when the dataset is done |
 | `vlmeval/smp/file.py` | Copy the previous trace when resuming; exclude trace files in `fetch_aux_files()` |
 | `run.py` | `--trace-usage` flag; turn tracing off in local mode; multi-turn dataset check |

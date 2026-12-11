@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+import re
 import shutil
 import threading
 import time
@@ -113,6 +114,9 @@ class CallRecord:
     request_id: str | None
     usage_raw: dict | None
     usage_norm: dict
+    finish_reason: str | None = None
+    error_type: str | None = None
+    provider_error_code: str | None = None
 
 
 class _Collector:
@@ -190,35 +194,176 @@ def _start_request(frame):
     frame['t0'] = time.perf_counter()
 
 
+def _payload_from_log(log):
+    """Read a structured error payload without retaining the response body."""
+    if isinstance(log, dict):
+        return None
+    if isinstance(log, str):
+        try:
+            payload = json.loads(log)
+        except (ValueError, TypeError):
+            return None
+        return payload if isinstance(payload, dict) else None
+    if hasattr(log, 'json'):
+        try:
+            payload = log.json()
+        except Exception:
+            payload = None
+        if isinstance(payload, dict):
+            return payload
+    if hasattr(log, 'model_dump'):
+        try:
+            payload = log.model_dump(mode='json')
+        except Exception:
+            payload = None
+        if isinstance(payload, dict):
+            return payload
+    return None
+
+
+def _error_text(log, payload):
+    if isinstance(log, str):
+        return log.lower()
+    text = getattr(log, 'text', None)
+    if isinstance(text, str):
+        return text.lower()
+    if payload is not None:
+        try:
+            return json.dumps(payload, ensure_ascii=False, default=str).lower()
+        except Exception:
+            pass
+    return ''
+
+
+def _string_code(value, status):
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    value = str(value).strip()
+    if (not value or value == str(status)
+            or re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', value) is None):
+        return None
+    return value
+
+
+def _structured_error_code(log, status):
+    payload = _payload_from_log(log)
+    if payload is not None:
+        error = payload.get('error')
+        if isinstance(error, dict):
+            for key in ('code', 'type', 'status'):
+                code = _string_code(error.get(key), status)
+                if code:
+                    return code
+        for key in ('error_code', 'type', 'code'):
+            code = _string_code(payload.get(key), status)
+            if code:
+                return code
+
+
+def _message_error_code(log, payload=None, status=None):
+    if payload is None:
+        payload = _payload_from_log(log)
+    text = _error_text(log, payload)
+    if any(term in text for term in (
+        'context length', 'maximum context', 'context_length_exceeded',
+        'too many tokens', 'prompt is too long',
+    )):
+        return 'context_length_exceeded'
+    if status == 429 or any(term in text for term in ('rate limit', 'rate_limit')):
+        return 'rate_limit'
+    if any(term in text for term in (
+        'invalid request', 'invalid_request', 'invalid parameter',
+        'unrecognized request argument', 'validation error',
+        'cannot unmarshal', 'missing required',
+    )):
+        return 'invalid_request'
+    return None
+
+
+def _provider_error_code(log, status):
+    payload = _payload_from_log(log)
+    return (_structured_error_code(log, status)
+            or _message_error_code(log, payload, status))
+
+
+def _exception_error_type(error):
+    if error is None:
+        return None
+    name = type(error).__name__.lower()
+    module = type(error).__module__.lower()
+    if 'timeout' in name or 'timeout' in module:
+        return 'timeout'
+    if any(term in name or term in module for term in (
+        'connection', 'connect', 'network', 'socket', 'dns',
+    )):
+        return 'connection_error'
+    return 'exception'
+
+
+def _error_metadata(frame, log, ret_code, status, answer):
+    error_type = _exception_error_type(frame.get('exception'))
+    if error_type is None and isinstance(status, int):
+        if status == 429:
+            error_type = 'http_429'
+        elif 400 <= status < 500:
+            provider_code = _structured_error_code(log, status) or ''
+            provider_code = provider_code.lower()
+            message_code = _message_error_code(log, status=status)
+            if 'context_length' in provider_code or message_code == 'context_length_exceeded':
+                error_type = 'context_length_exceeded'
+            elif any(term in provider_code for term in (
+                'invalid_request', 'invalid_parameter', 'bad_request',
+            )):
+                error_type = 'invalid_request'
+            else:
+                error_type = message_code or 'http_4xx'
+        elif 500 <= status < 600:
+            error_type = 'http_5xx'
+    if error_type is None and isinstance(ret_code, int) and ret_code != 0:
+        error_type = _exception_error_type(log) or 'exception'
+    if error_type is None and ret_code == 0 and (
+        not answer or frame.get('model').fail_msg in answer
+    ):
+        error_type = 'empty_response'
+    if error_type is None:
+        return None, None
+    return error_type, _provider_error_code(log, status)
+
+
 def _finish_request(frame, log, ret_code, answer):
     latency = time.perf_counter() - frame['t0']
     model = frame['model']
     try:
-        raw = model.extract_usage(log)
+        if isinstance(log, dict):
+            logger.warning(
+                'Unexpected dict API log; usage and finish_reason metadata will be skipped'
+            )
+        trace_data = model.extract_trace_data(log)
+        raw = trace_data['usage_raw']
         status = getattr(log, 'status_code', frame.get('http_status'))
         if not isinstance(status, int):
             status = ret_code if isinstance(ret_code, int) and ret_code > 0 else None
-        if isinstance(log, dict):
-            status = log.get('ResponseMetadata', {}).get('HTTPStatusCode', status)
         headers = getattr(log, 'headers', {}) or {}
         request_id = headers.get('x-request-id') or headers.get('request-id')
         if not request_id:
             request_id = getattr(log, '_request_id', None)
         if not request_id:
             request_id = frame.get('request_id')
-        if not request_id and isinstance(log, dict):
-            request_id = log.get('ResponseMetadata', {}).get('RequestId')
         if not isinstance(request_id, str):
             request_id = None
         ctx = getattr(_local, 'context', {})
+        error_type, provider_error_code = _error_metadata(
+            frame, log, ret_code, status, answer)
         record = CallRecord(
             index=ctx.get('index'), dataset=ctx.get('dataset'),
             model=str(getattr(model, 'model', getattr(model, 'model_id', type(model).__name__))),
             stage=ctx.get('stage', 'infer'), attempt=frame['attempt'],
             request_start=frame['request_start'], latency_s=latency,
             status_code=status,
+            finish_reason=trace_data['finish_reason'],
             ok=ret_code == 0 and bool(answer) and model.fail_msg not in answer,
             request_id=request_id, usage_raw=raw, usage_norm=normalize_usage(raw),
+            error_type=error_type, provider_error_code=provider_error_code,
         )
         collector.push(record)
     except Exception:
@@ -233,8 +378,9 @@ def call(model, inputs, attempt, kwargs):
     _start_request(frame)
     try:
         result = model.generate_inner(inputs, **kwargs)
-    except BaseException:
+    except BaseException as error:
         if frame.get('pending', True):
+            frame['exception'] = error
             _finish_request(frame, None, None, None)
         raise
     else:
@@ -261,9 +407,10 @@ def sdk_http_client(client):
             return send(*args, **kwargs)
         try:
             return send(*args, **kwargs)
-        except BaseException:
+        except BaseException as error:
             frame = getattr(_local, 'request', None)
             if frame is not None and frame.get('pending'):
+                frame['exception'] = error
                 _finish_request(frame, None, None, None)
                 frame['pending'] = False
             raise
@@ -285,6 +432,7 @@ def _sdk_request(request):
     frame['pending'] = True
     frame['http_status'] = None
     frame['request_id'] = None
+    frame['exception'] = None
     _start_request(frame)
 
 
@@ -347,31 +495,48 @@ def summarize(path):
     """Rebuild from the append-only trace, so checkpoint reuse never bills twice."""
     try:
         per_case = {}
-        totals = dict(calls=0, failed_calls=0, retries=0, **dict.fromkeys(TOKEN_FIELDS, 0))
+        totals = _empty_summary_counts()
+        successful_calls = _empty_summary_counts()
+        failed_calls = _empty_summary_counts()
+        retry_attempts = _empty_summary_counts()
         latencies = []
-        covered = successful = 0
+        covered = successful_count = 0
         for rec in read_records(path):
             latency = rec['latency_s']
             latencies.append(latency)
-            counts = dict(calls=1, failed_calls=int(not rec['ok']),
-                          retries=int(rec['attempt'] > 0))
-            counts.update({k: rec['usage_norm'].get(k) or 0 for k in TOKEN_FIELDS})
-            successful += int(rec['ok'])
-            covered += int(rec['ok'] and rec['usage_raw'] is not None)
-            for key, value in counts.items():
-                totals[key] += value
+            usage = rec.get('usage_norm') or {}
+            token_values = {key: usage.get(key) for key in TOKEN_FIELDS}
+            usage_reported = any(value is not None for value in token_values.values())
+            counts = dict(
+                calls=1,
+                failed_calls=int(not rec['ok']),
+                retries=int(rec['attempt'] > 0),
+                usage_reported_calls=int(usage_reported),
+                usage_missing_calls=int(not usage_reported),
+                token_usage_calls={
+                    key: int(value is not None)
+                    for key, value in token_values.items()
+                },
+            )
+            counts.update(token_values)
+            successful_count += int(rec['ok'])
+            covered += int(rec['ok'] and usage_reported)
+            _add_summary_counts(totals, counts)
+            _add_summary_counts(successful_calls if rec['ok'] else failed_calls, counts)
+            if rec['attempt'] > 0:
+                _add_summary_counts(retry_attempts, counts)
             if rec['index'] is not None:
                 case = per_case.setdefault(str(rec['index']), {
-                    **dict.fromkeys(counts, 0), '_start': float('inf'), '_end': 0,
+                    **_empty_summary_counts(), '_start': float('inf'), '_end': 0,
                 })
-                for key, value in counts.items():
-                    case[key] += value
+                _add_summary_counts(case, counts)
                 start = datetime.fromisoformat(rec['request_start']).timestamp()
                 case['_start'] = min(case['_start'], start)
                 case['_end'] = max(case['_end'], start + latency)
         for case in per_case.values():
             case['wall_time_s'] = case.pop('_end') - case.pop('_start')
-        totals['usage_coverage'] = covered / successful if successful else None
+        totals['usage_coverage'] = covered / successful_count if successful_count else None
+        successful_calls['usage_coverage'] = totals['usage_coverage']
         latencies.sort()
 
         def percentile(p):
@@ -382,11 +547,18 @@ def summarize(path):
             high = min(low + 1, len(latencies) - 1)
             return latencies[low] + (latencies[high] - latencies[low]) * (pos - low)
 
-        summary = dict(per_case=per_case, totals=totals, latency={
-            'p50': percentile(.5), 'p90': percentile(.9),
-            'max': max(latencies) if latencies else None,
-            'mean': sum(latencies) / len(latencies) if latencies else None,
-        })
+        summary = dict(
+            per_case=per_case,
+            totals=totals,
+            successful=successful_calls,
+            failed=failed_calls,
+            retry_attempts=retry_attempts,
+            latency={
+                'p50': percentile(.5), 'p90': percentile(.9),
+                'max': max(latencies) if latencies else None,
+                'mean': sum(latencies) / len(latencies) if latencies else None,
+            },
+        )
         summary_path = Path(str(path).removesuffix('_trace.jsonl') + '_usage_summary.json')
         summary_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = summary_path.with_suffix('.json.tmp')
@@ -396,6 +568,27 @@ def summarize(path):
     except Exception:
         logger.warning('Unable to summarize API usage trace: %s', path)
         return None
+
+
+def _empty_summary_counts():
+    return dict(
+        calls=0, failed_calls=0, retries=0,
+        usage_reported_calls=0, usage_missing_calls=0,
+        **dict.fromkeys(TOKEN_FIELDS),
+        token_usage_calls=dict.fromkeys(TOKEN_FIELDS, 0),
+    )
+
+
+def _add_summary_counts(target, counts):
+    for key, value in counts.items():
+        if key == 'token_usage_calls':
+            for token_field, calls in value.items():
+                target[key][token_field] += calls
+        elif key in TOKEN_FIELDS:
+            if value is not None:
+                target[key] = (target[key] or 0) + value
+        else:
+            target[key] += value
 
 
 def reuse_traces(source_dir, work_dir, model, dataset):

@@ -306,7 +306,7 @@ class OpenAIResponsesWrapper(BaseAPI):
                 delta = _get_attr(event, 'delta', '')
                 if delta:
                     answer_parts.append(delta)
-            elif event_type == 'response.completed':
+            elif event_type in ('response.completed', 'response.incomplete', 'response.failed'):
                 final_response = _get_attr(event, 'response', event)
 
         answer = ''.join(answer_parts).strip()
@@ -369,17 +369,6 @@ class OpenAIResponsesWrapper(BaseAPI):
                 logger.error(f'Finish reason: {_extract_finish_reason(response)}')
                 logger.error(_format_response_for_log(response))
             return -1, self.fail_msg, str(err)
-
-    def extract_usage(self, log):
-        # Keep the log a string: BaseAPI reserves dict logs for agent extra_records.
-        if isinstance(log, str):
-            try:
-                log = json.loads(log)
-            except (ValueError, TypeError):
-                return None
-        if isinstance(log, dict):
-            return telemetry.usage_dict(log.get('usage'))
-        return telemetry.usage_dict(getattr(log, 'usage', None))
 
 
 class OpenAIResponsesAPI(OpenAIResponsesWrapper):

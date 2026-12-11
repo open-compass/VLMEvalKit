@@ -1,4 +1,3 @@
-import json
 import math
 import os
 
@@ -279,7 +278,7 @@ class ClaudeSDKWrapper(BaseAPI):
             answer = ''.join(
                 block.text for block in response.content if block.type == 'text'
             ).strip()
-            usage = telemetry.normalize_usage(self.extract_usage(response))
+            usage = telemetry.normalize_usage(self.extract_trace_data(response)['usage_raw'])
             input_tokens = usage['prompt_tokens']
             output_tokens = usage['completion_tokens']
             reasoning_tokens = usage['reasoning_tokens']
@@ -300,17 +299,6 @@ class ClaudeSDKWrapper(BaseAPI):
             if self.verbose:
                 logger.error(f'{type(err).__name__}: {err}')
             return -1, self.fail_msg, str(err)
-
-    def extract_usage(self, log):
-        # Keep the log a string: BaseAPI reserves dict logs for agent extra_records.
-        if isinstance(log, str):
-            try:
-                log = json.loads(log)
-            except (ValueError, TypeError):
-                return None
-        if isinstance(log, dict):
-            return telemetry.usage_dict(log.get('usage'))
-        return telemetry.usage_dict(getattr(log, 'usage', None))
 
 
 class ClaudeSDKAPI(ClaudeSDKWrapper):
