@@ -39,19 +39,19 @@ class MLVU(ConcatVideoDataset):
         result = super().evaluate(eval_file=eval_file, **judge_kwargs)
         score_file = get_intermediate_file_path(eval_file, '_acc')
         for key in self.type_data_dict:
+            # M-Avg and G-Avg are the mean of the per-task scores, as in the official MLVU evaluation,
+            # so each task counts once whatever its number of questions
+            tasks = [name for name in self.type_data_dict[key] if name in result.index]
+            task_scores = [result.loc[name, 'success'] / result.loc[name, 'overall'] for name in tasks]
             result.loc[key] = 0.0
-            for name, item in result.iterrows():
-                if name in self.type_data_dict[key]:
-                    result.loc[key, 'success'] += item['success']
-                    result.loc[key, 'overall'] += item['overall']
+            for name in tasks:
+                result.loc[key, 'success'] += result.loc[name, 'success']
+                result.loc[key, 'overall'] += result.loc[name, 'overall']
+            mean_score = sum(task_scores) / len(task_scores) if task_scores else 0.0
             if key == 'G-Avg':
-                result.loc[key, 'acc'] = round(
-                    result.loc[key, 'success'] / result.loc[key, 'overall'], 2
-                )
+                result.loc[key, 'acc'] = round(mean_score, 2)
             else:
-                result.loc[key, 'acc'] = round(
-                    result.loc[key, 'success'] / result.loc[key, 'overall'] * 100, 1
-                )
+                result.loc[key, 'acc'] = round(mean_score * 100, 1)
         result = result.reset_index().rename(columns={'index': 'task'})
         dump(result, score_file)
         return result
