@@ -3628,6 +3628,10 @@ class PhyX(ImageBaseDataset):
         )
         if valid_type == "STR":
             # Match at string level
+            # For multiple-choice data, the rule only accepts a prediction that
+            # is exactly one option letter after trimming decorations. Any
+            # response that does not follow the prompt format will fail in this
+            # STR path; set valid_type="LLM" with a judge model to handle it.
             from .utils.phyx import PhyX_process_line, PhyX_process_line_MC
             data = load(eval_file)
             assert 'answer' in data and 'prediction' in data
