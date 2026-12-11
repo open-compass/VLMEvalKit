@@ -1,3 +1,4 @@
+import math
 from collections import defaultdict
 
 import pandas as pd
@@ -21,6 +22,8 @@ except Exception as e:
     raise e
 
 FAIL_MSG = 'Failed to obtain answer via API.'
+# latex2sympy output such as '5*sqrt(3)' or '4*pi' needs these names to eval
+MATH_NAMESPACE = dict(vars(math))
 
 
 @timeout_decorator.timeout(30, use_signals=False)
@@ -42,7 +45,7 @@ def is_equal(asw: str, gt_asw: str) -> bool:
     try:
         a = latex2sympy(gt_asw)
         b = latex2sympy(asw)
-        if abs(eval(str(a)) - eval(str(b))) < 1e-6:
+        if abs(eval(str(a), MATH_NAMESPACE) - eval(str(b), MATH_NAMESPACE)) < 1e-6:
             return True
         if abs(a - b) < 1e-6:
             return True
