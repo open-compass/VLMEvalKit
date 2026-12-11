@@ -45,6 +45,7 @@ from .etbench import ETBench
 from .favor_bench import FavorBench
 from .flames import FlamesDataset
 from .foxbench import FoxBench
+from .framed import FRAMED
 from .gdp_pdf import GDPPDF, GDPPDFForAC
 from .gdp_pdf_aa import GDPPDFAA
 from .gobench import GOBenchDataset
@@ -321,6 +322,7 @@ class ConcatDataset(ImageBaseDataset):
 
 # Add new supported dataset class here
 IMAGE_DATASET = [
+    FRAMED,
     ImgMT,
     VisualOverload,
     ImageCaptionDataset, ImageYORNDataset, ImageMCQDataset, ImageVQADataset,
