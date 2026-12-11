@@ -6,6 +6,7 @@ import time
 from abc import abstractmethod
 
 from vlmeval.smp import concat_images_vlmeval, get_logger, parse_file
+from . import telemetry
 
 logger = get_logger(__name__)
 
@@ -146,7 +147,7 @@ class BaseAPI:
         _ = kwargs.pop('dataset', None)
         while len(inputs):
             try:
-                return self.generate_inner(inputs, **kwargs)
+                return self._generate_attempt(inputs, telemetry.chat_attempt(), kwargs)
             except Exception as e:
                 if self.verbose:
                     logger.info(f'{type(e)}: {e}')
@@ -176,7 +177,8 @@ class BaseAPI:
 
         for i in range(self.retry):
             try:
-                ret_code, answer, log = self.chat_inner(messages, **kwargs)
+                with telemetry.context(attempt=i):
+                    ret_code, answer, log = self.chat_inner(messages, **kwargs)
                 if ret_code == 0 and self.fail_msg not in answer and answer != '':
                     if self.verbose:
                         print(answer)
@@ -214,6 +216,24 @@ class BaseAPI:
         system_prompt = '\n'.join(prompt for prompt in prompts if prompt) or None
         return new_message, system_prompt
 
+    def extract_usage(self, log):
+        if isinstance(log, dict):
+            return telemetry.usage_dict(log.get('usage'))
+        usage = getattr(log, '_vlme_usage', None)
+        if isinstance(usage, dict):
+            return usage
+        if hasattr(log, 'json'):
+            try:
+                return telemetry.usage_dict(log.json().get('usage'))
+            except Exception:
+                pass
+        return None
+
+    def _generate_attempt(self, inputs, attempt, kwargs):
+        if telemetry.active():
+            return telemetry.call(self, inputs, attempt, kwargs)
+        return self.generate_inner(inputs, **kwargs)
+
     def generate(self, message, **kwargs1):
         """The main function to generate the answer. Will call `generate_inner` with the preprocessed input messages.
 
@@ -245,7 +265,7 @@ class BaseAPI:
 
         for i in range(self.retry):
             try:
-                ret_code, answer, log = self.generate_inner(message, **kwargs)
+                ret_code, answer, log = self._generate_attempt(message, i, kwargs)
                 if ret_code == 0 and self.fail_msg not in answer and answer != '':
                     if self.verbose:
                         print(answer)

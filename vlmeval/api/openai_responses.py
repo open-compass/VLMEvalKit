@@ -6,6 +6,7 @@ import httpx
 import numpy as np
 
 from ..smp import encode_image_to_base64, get_logger
+from . import telemetry
 from .base import BaseAPI
 
 logger = get_logger(__name__)
@@ -199,10 +200,11 @@ class OpenAIResponsesWrapper(BaseAPI):
             max_keepalive_connections=2048,
             max_connections=4096,
         )
-        http_client = httpx.Client(
+        http_client = telemetry.sdk_http_client(httpx.Client(
             timeout=httpx.Timeout(self.timeout),
             limits=limits,
-        )
+            event_hooks=telemetry.sdk_http_hooks(),
+        ))
         return OpenAIClient(
             base_url=self.api_base,
             api_key=self.key,
@@ -367,6 +369,17 @@ class OpenAIResponsesWrapper(BaseAPI):
                 logger.error(f'Finish reason: {_extract_finish_reason(response)}')
                 logger.error(_format_response_for_log(response))
             return -1, self.fail_msg, str(err)
+
+    def extract_usage(self, log):
+        # Keep the log a string: BaseAPI reserves dict logs for agent extra_records.
+        if isinstance(log, str):
+            try:
+                log = json.loads(log)
+            except (ValueError, TypeError):
+                return None
+        if isinstance(log, dict):
+            return telemetry.usage_dict(log.get('usage'))
+        return telemetry.usage_dict(getattr(log, 'usage', None))
 
 
 class OpenAIResponsesAPI(OpenAIResponsesWrapper):
