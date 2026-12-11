@@ -5,7 +5,7 @@ import os.path as osp
 import numpy as np
 import pandas as pd
 
-from vlmeval.smp import d2df, dump, get_intermediate_file_path, load, toliststr
+from vlmeval.smp import INFER_FAIL_MSG, d2df, dump, get_intermediate_file_path, load, toliststr
 from vlmeval.utils import track_progress_rich
 from .image_base import ImageBaseDataset
 from .utils import build_judge
@@ -53,6 +53,11 @@ def parse_answer(answer, answer_type="multiple choice"):
             return False, None
     else:
         return True, answer
+
+
+def text_answer_match(short_answer, answer):
+    # Like the official DynaMath scorer, the reply must contain the ground truth (case-insensitive here).
+    return str(answer).lower() in str(short_answer).lower()
 
 
 def DynaMath_auxeval(model, line):
@@ -103,10 +108,14 @@ def DynaMath_auxeval(model, line):
             else:
                 return dict(parse=False, extracted=None, correct=False)
     else:
+        # A failed call or an empty prediction (read back as NaN) is never correct.
+        raw = line['prediction']
+        if pd.isna(raw) or not str(raw).strip() or INFER_FAIL_MSG in str(raw):
+            return dict(parse=False, extracted=None, correct=False)
         if succeed:
-            return dict(parse=True, extracted=short_answer, correct=(short_answer.lower() in line['answer'].lower()))
+            return dict(parse=True, extracted=short_answer, correct=text_answer_match(short_answer, line['answer']))
         else:
-            return dict(parse=False, extracted=None, correct=(short_answer.lower() in line['answer'].lower()))
+            return dict(parse=False, extracted=None, correct=text_answer_match(short_answer, line['answer']))
 
 
 class Dynamath(ImageBaseDataset):
