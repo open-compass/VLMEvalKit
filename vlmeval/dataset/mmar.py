@@ -49,6 +49,49 @@ def _load_tsv_frame(tsv_path):
     return pd.read_csv(tsv_path, sep='\t', dtype=str, keep_default_na=False)
 
 
+def _load_meta_jsonl(meta_path):
+    """Parse upstream ``MMAR-meta.jsonl`` into cleaned TSV records.
+
+    Only the evaluation/metadata columns are kept; upstream ``cue``, ``rubric`` and
+    ``thinking`` annotations are intentionally dropped.
+    """
+    records = []
+    seen_indices = set()
+    with open(meta_path, 'r', encoding='utf-8') as f:
+        for line_no, line in enumerate(f, 1):
+            if not line.strip():
+                continue
+            try:
+                sample = json.loads(line)
+            except json.JSONDecodeError as err:
+                raise ValueError(f'Invalid JSON on line {line_no} of MMAR metadata {meta_path}') from err
+            index = mmar_utils.clean_inline_text(sample.get('id')) or str(len(records))
+            if index in seen_indices:
+                raise ValueError(f'Duplicate sample id in MMAR metadata: {index!r}')
+            seen_indices.add(index)
+            audio_rel = _normalize_audio_relpath(sample.get('audio_path'))
+            if toliststr(audio_rel) != [audio_rel]:
+                raise ValueError(f'Unexpected toliststr shape for MMAR audio_path: {audio_rel!r}')
+            choices = [mmar_utils.clean_inline_text(c) for c in (sample.get('choices') or [])]
+            records.append({
+                'index': index,
+                'audio_path': audio_rel,
+                'question': mmar_utils.clean_inline_text(sample.get('question')),
+                'choices': json.dumps(choices, ensure_ascii=False),
+                'answer': mmar_utils.clean_inline_text(sample.get('answer')),
+                'modality': mmar_utils.clean_inline_text(sample.get('modality')),
+                'category': mmar_utils.clean_inline_text(sample.get('category')),
+                'sub-category': mmar_utils.clean_inline_text(sample.get('sub-category')),
+                'language': mmar_utils.clean_inline_text(sample.get('language')),
+                'source': mmar_utils.clean_inline_text(sample.get('source')),
+                'url': mmar_utils.clean_inline_text(sample.get('url')),
+                'timestamp': mmar_utils.clean_inline_text(sample.get('timestamp')),
+            })
+    if not records:
+        raise ValueError(f'MMAR metadata is empty: {meta_path}')
+    return records
+
+
 def _safe_extract_tar(tar_path, target_dir):
     """Extract tar.gz safely with path-traversal and non-file member checks."""
     abs_target = osp.realpath(target_dir)
@@ -91,7 +134,7 @@ class MMARDataset(AudioBaseDataset):
 
     Paper: https://arxiv.org/abs/2505.13032 (NeurIPS 2025)
     Dataset: https://huggingface.co/datasets/BoJack/MMAR (License: CC-BY-NC-4.0)
-    Official evaluator commit: ``a355584b33638e48462c817a7c001db1c54f6eb2``
+    Metadata & official evaluator: https://github.com/ddlBoJack/MMAR @ ``a355584b33638e48462c817a7c001db1c54f6eb2``
 
     Notes:
     - ``TYPE = 'MCQ'`` follows ``MMSUDataset``, while scoring uses a logic-equivalent port
@@ -99,18 +142,22 @@ class MMARDataset(AudioBaseDataset):
     - ``ddlBoJack/MMAR`` does not ship an inference prompt script; ``build_prompt`` formats
       choices with ``- `` bullets and asks for verbatim choice text. Absolute scores are therefore
       not directly comparable to paper Table 2 when prompts or serving settings differ.
-    - Upstream ``MMAR-meta.json`` contains 5 / 1,000 samples whose ``answer`` is multi-select or
-      slightly paraphrased relative to ``choices``; these are preserved and scored as-is.
+    - Metadata comes from the corrected upstream ``MMAR-meta.jsonl`` (GitHub ``ddlBoJack/MMAR``),
+      while audio comes from ``mmar-audio.tar.gz`` on Hugging Face; both are SHA-256 pinned.
     """
 
     TYPE = 'MCQ'
     MODALITY = 'AUDIO'
+    # Audio archive: Hugging Face dataset repo.
     HF_DATASET = 'BoJack/MMAR'
     HF_REVISION = '3bd051123480e80d273ae9e8e9f1653f49010ac7'
-    META_FILE = 'MMAR-meta.json'
     AUDIO_TAR = 'mmar-audio.tar.gz'
-    META_SHA256 = '7240ecca11b252c782ef44d4d19f711dd9b8424656a2bc3f92c548e318d25cee'
     AUDIO_TAR_SHA256 = 'a84cea951de2e4ef9fbf23a003a7f6a4e319df7d62bf3a36c4f09efc56612c12'
+    # Metadata: corrected upstream JSONL from the official GitHub repo.
+    META_REVISION = 'a355584b33638e48462c817a7c001db1c54f6eb2'
+    META_FILE = 'MMAR-meta.jsonl'
+    META_URL = f'https://raw.githubusercontent.com/ddlBoJack/MMAR/{META_REVISION}/{META_FILE}'
+    META_SHA256 = '1c9a343e7bebf1037482b935c54eacd43cc63df7b2c668724b5560caf1f84fad'
     MIN_EXTRACT_FREE_BYTES = 4 * 1024**3
     BREAKDOWN_FIELDS = ['modality', 'category', 'sub-category']
 
@@ -167,59 +214,13 @@ class MMARDataset(AudioBaseDataset):
                 self._validate_loaded_frame(data)
                 return data
 
-            logger.info(f'Downloading MMAR metadata from Hugging Face ({self.HF_DATASET}@{self.HF_REVISION[:8]})...')
-            meta_path = hf_hub_download(
-                repo_id=self.HF_DATASET,
-                filename=self.META_FILE,
-                repo_type='dataset',
-                revision=self.HF_REVISION,
-            )
-            meta_sha = _sha256_file(meta_path)
-            if meta_sha != self.META_SHA256:
-                raise ValueError(f'MMAR metadata SHA-256 mismatch for {self.HF_DATASET}@{self.HF_REVISION}: '
-                                 f'expected {self.META_SHA256}, got {meta_sha}.')
-
-            with open(meta_path, 'r', encoding='utf-8') as f:
-                raw_items = json.load(f)
-
-            records = []
-            seen_indices = set()
-            choice_len_counter = Counter()
-            missing_answer_count = 0
-            for i, sample in enumerate(raw_items):
-                index = mmar_utils.clean_inline_text(sample.get('id')) or str(i)
-                if index in seen_indices:
-                    raise ValueError(f'Duplicate sample id in MMAR metadata: {index!r}')
-                seen_indices.add(index)
-                audio_rel = _normalize_audio_relpath(sample.get('audio_path'))
-                if toliststr(audio_rel) != [audio_rel]:
-                    raise ValueError(f'Unexpected toliststr shape for MMAR audio_path: {audio_rel!r}')
-                raw_choices = sample.get('choices') or []
-                choices = [mmar_utils.clean_inline_text(c) for c in raw_choices]
-                choice_len_counter[len(choices)] += 1
-                answer = mmar_utils.clean_inline_text(sample.get('answer'))
-                if answer not in choices:
-                    missing_answer_count += 1
-
-                records.append({
-                    'index': index,
-                    'audio_path': audio_rel,
-                    'question': mmar_utils.clean_inline_text(sample.get('question')),
-                    'choices': json.dumps(choices, ensure_ascii=False),
-                    'answer': answer,
-                    'modality': mmar_utils.clean_inline_text(sample.get('modality')),
-                    'category': mmar_utils.clean_inline_text(sample.get('category')),
-                    'sub-category': mmar_utils.clean_inline_text(sample.get('sub-category')),
-                    'language': mmar_utils.clean_inline_text(sample.get('language')),
-                    'source': mmar_utils.clean_inline_text(sample.get('source')),
-                    'url': mmar_utils.clean_inline_text(sample.get('url')),
-                    'timestamp': mmar_utils.clean_inline_text(sample.get('timestamp')),
-                })
-
+            meta_path = self._ensure_meta_downloaded(audio_dir)
+            records = _load_meta_jsonl(meta_path)
+            choice_len_counter = Counter(len(json.loads(rec['choices'])) for rec in records)
+            missing_answer_count = sum(rec['answer'] not in json.loads(rec['choices']) for rec in records)
             if missing_answer_count:
-                logger.info(f'{missing_answer_count} / {len(records)} MMAR samples have answers not '
-                            'matching any entry in choices (upstream multi-select or paraphrased '
-                            'answers; scored as-is).')
+                logger.warning(f'{missing_answer_count} / {len(records)} MMAR samples have answers not '
+                               'matching any entry in choices; they are scored as-is.')
 
             self._ensure_audio_extracted(hf_hub_download, audio_dir, records)
 
@@ -239,6 +240,35 @@ class MMARDataset(AudioBaseDataset):
             logger.info(f'Prepared MMAR metadata at {tsv_path} ({len(data)} samples, '
                         f'choice counts={dict(sorted(choice_len_counter.items()))})')
             return data
+
+    def _ensure_meta_downloaded(self, audio_dir):
+        """Return a SHA-256 verified local copy of the pinned upstream metadata JSONL.
+
+        Must be called while holding the MMAR file lock.
+        """
+        meta_path = osp.join(audio_dir, self.META_FILE)
+        if osp.isfile(meta_path) and _sha256_file(meta_path) == self.META_SHA256:
+            logger.info(f'Reusing cached MMAR metadata {meta_path} (sha256={self.META_SHA256[:12]})')
+            return meta_path
+
+        from vlmeval.smp import download_file
+
+        logger.info(f'Downloading MMAR metadata from {self.META_URL}...')
+        tmp_meta = f'{meta_path}.{os.getpid()}.tmp'
+        try:
+            download_file(self.META_URL, tmp_meta)
+            meta_sha = _sha256_file(tmp_meta)
+            if meta_sha != self.META_SHA256:
+                raise ValueError(f'MMAR metadata SHA-256 mismatch for {self.META_URL}: '
+                                 f'expected {self.META_SHA256}, got {meta_sha}.')
+            os.replace(tmp_meta, meta_path)
+        finally:
+            if osp.exists(tmp_meta):
+                try:
+                    os.unlink(tmp_meta)
+                except OSError:
+                    pass
+        return meta_path
 
     def _ensure_audio_extracted(self, hf_hub_download, audio_dir, records):
         sentinel_path = osp.join(audio_dir, '.extracted')
