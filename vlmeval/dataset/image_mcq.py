@@ -452,7 +452,7 @@ class ImageMCQDataset(ImageBaseDataset):
                     category = item['category']
                     tot[category] += 1
 
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[split_name] += 1
 
@@ -779,14 +779,7 @@ class GMAIMMBenchDataset(ImageMCQDataset):
 
     def load_data(self, dataset):
         if dataset == 'GMAI-MMBench_VAL':
-            data_path = osp.join(LMUDataRoot(), f'{dataset}.tsv')
-            if file_size(data_path, 'GB') > 1:
-                local_path = data_path.replace('.tsv', '_local.tsv')
-                if not osp.exists(local_path) or os.environ.get('FORCE_LOCAL'):
-                    from ..tools import LOCALIZE
-                    LOCALIZE(data_path, local_path)
-                data_path = local_path
-            return load(data_path)
+            return super().load_data(dataset)
         elif dataset == 'GMAI-MMBench_TEST':
             dfs = []
             for part_num in range(1, 12):
@@ -2006,7 +1999,7 @@ class TDBench(ImageMCQDataset):
         data = mcq_vanilla_eval(model, data, meta, nproc, result_file, self.dataset_name)
 
         # Save evaluation results
-        judged_result_file = get_intermediate_file_path(eval_file, f'_{name_str}_result')
+        judged_result_file = get_intermediate_file_path(eval_file, f'_{name_str}_result', 'xlsx')
         dump(data, judged_result_file)
 
         acc = report_acc(data)
@@ -2444,7 +2437,7 @@ class OmniMedVQA(ImageMCQDataset):
     def load_data(self, dataset="OmniMedVQA", repo_id="KKYYKK/OmniMed_VLM"):
 
         dfs = []
-        for part_num in range(1, 15):
+        for part_num in range(1, len(self.DATASET_PART_URL) + 1):
             part_name = f'part_{part_num}'
             url = self.DATASET_PART_URL[part_name]
             tsv_path = osp.join(LMUDataRoot(), f'omnimedbench_{part_name}.tsv')

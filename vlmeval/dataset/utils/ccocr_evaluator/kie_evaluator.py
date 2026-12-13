@@ -7,16 +7,31 @@ MIT License
 import ast
 import json
 import re
+import warnings
 from collections import Counter
 from typing import Any, Dict, List, Union
 
-import zss
 from json_repair import repair_json
-from nltk import edit_distance
-from zss import Node
+
+try:
+    from lynxteds import zss  # the same distances as zss, compiled
+    from rapidfuzz.distance.Levenshtein import distance as edit_distance  # installed with lynxteds
+except ImportError:
+    import zss
+    from nltk import edit_distance
+
+    warnings.warn(
+        "lynxteds is not installed; CC-OCR KIE scoring will use pure-Python zss and NLTK and be slow. "
+        "For faster scoring, install lynxteds (Python >= 3.10) with: "
+        "pip install 'lynxteds>=0.3.0'",
+        RuntimeWarning,
+        stacklevel=2,
+    )
 
 # local import
 from .common import BaseMetric
+
+Node = zss.Node
 
 
 def flatten(data: dict):

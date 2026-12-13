@@ -129,11 +129,13 @@ class BaseVerifierModel(ABC):
 class Verifier:
     """Main Verifier Class"""
 
-    def __init__(self, model_path, use_vllm=False, use_cot=False, **kwargs):
-        if 'VERIFIER_PATH' in os.environ and os.environ['VERIFIER_PATH'] != '':
+    def __init__(self, model_path=None, use_vllm=False, use_cot=False, **kwargs):
+        # The dataset classes build the verifier as `Verifier(use_vllm=...)`, so the
+        # model path normally comes from VERIFIER_PATH.
+        if os.environ.get('VERIFIER_PATH', ''):
             logger.info('Environment variable VERIFIER_PATH is set. Will use it as model_path. ')
             model_path = os.environ['VERIFIER_PATH']
-        else:
+        if not model_path:
             raise ValueError('VERIFIER_PATH is not set. Please set it in the .env file.')
         self.model_path = model_path
         self.model = self._create_model(model_path, use_vllm=use_vllm, use_cot=use_cot, **kwargs)

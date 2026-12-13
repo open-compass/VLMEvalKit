@@ -1,9 +1,11 @@
 import base64
+import hashlib
 import json
 import multiprocessing as mp
 import os
 import os.path as osp
 import re
+import shutil
 import string
 import tempfile
 import warnings
@@ -22,7 +24,34 @@ from vlmeval.smp import (LMUDataRoot, d2df, decode_base64_to_image_file, downloa
 from ..utils import track_progress_rich
 from .image_base import ImageBaseDataset
 from .utils import DEBUG_MESSAGE, build_judge
+from .utils.judge_cache import (get_judge_cache_file, get_judge_detail_file, get_judge_score_file,
+                                load_judge_cache, run_cached_tasks)
 from .utils.vqa_eval import istype
+
+
+def llava_judge_failed(result):
+    return (
+        not isinstance(result, (list, tuple)) or len(result) != 2
+        or any(
+            not isinstance(score, (int, float, np.number))
+            or not np.isfinite(score)
+            or score < 0
+            for score in result
+        )
+    )
+
+
+def vgrp_judge_failed(result):
+    required = {'perception_correct', 'answer_correct', 'number_of_samples'}
+    return not isinstance(result, dict) or not required.issubset(result)
+
+
+def corecognition_judge_failed(result):
+    required = {'matched', 'judge_log', 'judge_method', 'correct'}
+    if not isinstance(result, dict) or not required.issubset(result):
+        return True
+    matched = result['matched']
+    return not isinstance(matched, str) or matched.upper() == 'FAIL'
 
 
 class ImageVQADataset(ImageBaseDataset):
@@ -208,6 +237,15 @@ class VizWiz(ImageBaseDataset):
         'VizWiz': 'https://opencompass.openxlab.space/utils/VLMEval/VizWiz.tsv'
     }
     DATASET_MD5 = {'VizWiz': 'fa4ac4164467563ed2fac6eac6631bd0'}
+
+    def build_prompt(self, line):
+        msgs = super().build_prompt(line)
+        assert msgs[-1]['type'] == 'text'
+        msgs[-1]['value'] += (
+            "\nWhen the provided information is insufficient, respond with 'Unanswerable'."
+            '\nAnswer the question using a single word or phrase.'
+        )
+        return msgs
 
     @classmethod
     def evaluate(self, eval_file, **judge_kwargs):
@@ -662,6 +700,10 @@ class MathVista(ImageBaseDataset):
 
             detailed_result_file = get_intermediate_file_path(eval_file, '_detailed_results')
             dump(data, detailed_result_file)
+        else:
+            detailed_result_file = get_intermediate_file_path(eval_file, '_detailed_results')
+            if not osp.exists(detailed_result_file):
+                dump(data, detailed_result_file)
 
         def MathVista_acc_verifier(result_file):
             from collections import defaultdict
@@ -683,7 +725,7 @@ class MathVista(ImageBaseDataset):
                         skill_list.append(skill)
                     tot[skill] += 1
                 tot[cate] += 1
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[cate] += 1
                     for skill in skills:
@@ -965,7 +1007,7 @@ class MathVision(ImageBaseDataset):
                 tot['Overall'] += 1
                 tot[cate] += 1
 
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[cate] += 1
 
@@ -1109,7 +1151,7 @@ class LENS(ImageBaseDataset):
                 tot['Overall'] += 1
                 tot[cate] += 1
 
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[cate] += 1
 
@@ -1932,30 +1974,37 @@ class LLaVABench(ImageBaseDataset):
     def evaluate(self, eval_file, **judge_kwargs):
         from .utils.llavabench import LLaVABench_atomeval, LLaVABench_score, build_prompt
 
-        record_file = get_intermediate_file_path(eval_file, '_openai_result')
-        score_file = get_intermediate_file_path(eval_file, '_score', 'csv')
+        judge_name = judge_kwargs.setdefault('model', self.DEFAULT_JUDGE_MODEL)
+        tmp_file = get_judge_cache_file(eval_file, 'eval', judge_name)
+        record_file = get_judge_detail_file(eval_file, 'eval', judge_name)
+        score_file = get_judge_score_file(eval_file, judge_name, 'csv')
         nproc = judge_kwargs.pop('nproc', 4)
         system_prompt = 'You are a helpful and precise assistant for checking the quality of the answer.'
 
-        if not osp.exists(record_file):
-            data = load(eval_file)
-            lines = [data.iloc[i] for i in range(len(data))]
-            model = build_judge(temperature=0.2,
-                                system_prompt=system_prompt,
-                                **judge_kwargs)
+        data = load(eval_file)
+        lines = [data.iloc[i] for i in range(len(data))]
+        indices = data['index'].tolist() if 'index' in data.columns else list(range(len(data)))
+        prompts = [build_prompt(line) for line in lines]
+        scores = load_judge_cache(tmp_file)
+        pending = [idx for idx in indices if idx not in scores or llava_judge_failed(scores[idx])]
+        if pending:
+            model = build_judge(temperature=0.2, system_prompt=system_prompt, **judge_kwargs)
             assert model.working(), 'LLaVABench evaluation requires a working OPENAI API\n' + DEBUG_MESSAGE
+            pending_set = set(pending)
+            tups = [(model, prompt) for idx, prompt in zip(indices, prompts) if idx in pending_set]
+            scores = run_cached_tasks(
+                LLaVABench_atomeval,
+                tups,
+                pending,
+                tmp_file,
+                nproc=nproc,
+                chunksize=nproc,
+            )
+        ordered_scores = [scores.get(idx, (-1, -1)) for idx in indices]
+        data['gpt4_score'] = [score[0] if not llava_judge_failed(score) else -1 for score in ordered_scores]
+        data['score'] = [score[1] if not llava_judge_failed(score) else -1 for score in ordered_scores]
+        dump(data, record_file)
 
-            prompts = [build_prompt(line) for line in lines]
-            tups = [(model, prompt) for prompt in prompts]
-            scores = track_progress_rich(LLaVABench_atomeval,
-                                         tups,
-                                         nproc=nproc,
-                                         chunksize=nproc)
-            data['gpt4_score'] = [x[0] for x in scores]
-            data['score'] = [x[1] for x in scores]
-            dump(data, record_file)
-
-        data = load(record_file)
         ret = LLaVABench_score(data).round(1)
         dump(ret, score_file)
         return ret
@@ -1976,30 +2025,37 @@ class LLaVABench_KO(ImageBaseDataset):
     def evaluate(self, eval_file, **judge_kwargs):
         from .utils.llavabench import LLaVABench_atomeval, LLaVABench_score, build_prompt_ko
 
-        record_file = get_intermediate_file_path(eval_file, '_openai_result')
-        score_file = get_intermediate_file_path(eval_file, '_score', 'csv')
+        judge_name = judge_kwargs.setdefault('model', self.DEFAULT_JUDGE_MODEL)
+        tmp_file = get_judge_cache_file(eval_file, 'eval', judge_name)
+        record_file = get_judge_detail_file(eval_file, 'eval', judge_name)
+        score_file = get_judge_score_file(eval_file, judge_name, 'csv')
         nproc = judge_kwargs.pop('nproc', 4)
         system_prompt = 'You are a helpful and precise assistant for checking the quality of the answer.'
 
-        if not osp.exists(record_file):
-            data = load(eval_file)
-            lines = [data.iloc[i] for i in range(len(data))]
-            model = build_judge(temperature=0.2,
-                                system_prompt=system_prompt,
-                                **judge_kwargs)
+        data = load(eval_file)
+        lines = [data.iloc[i] for i in range(len(data))]
+        indices = data['index'].tolist() if 'index' in data.columns else list(range(len(data)))
+        prompts = [build_prompt_ko(line) for line in lines]
+        scores = load_judge_cache(tmp_file)
+        pending = [idx for idx in indices if idx not in scores or llava_judge_failed(scores[idx])]
+        if pending:
+            model = build_judge(temperature=0.2, system_prompt=system_prompt, **judge_kwargs)
             assert model.working(), 'LLaVABench_KO evaluation requires a working OPENAI API\n' + DEBUG_MESSAGE
+            pending_set = set(pending)
+            tups = [(model, prompt) for idx, prompt in zip(indices, prompts) if idx in pending_set]
+            scores = run_cached_tasks(
+                LLaVABench_atomeval,
+                tups,
+                pending,
+                tmp_file,
+                nproc=nproc,
+                chunksize=nproc,
+            )
+        ordered_scores = [scores.get(idx, (-1, -1)) for idx in indices]
+        data['gpt4_score'] = [score[0] if not llava_judge_failed(score) else -1 for score in ordered_scores]
+        data['score'] = [score[1] if not llava_judge_failed(score) else -1 for score in ordered_scores]
+        dump(data, record_file)
 
-            prompts = [build_prompt_ko(line) for line in lines]
-            tups = [(model, prompt) for prompt in prompts]
-            scores = track_progress_rich(LLaVABench_atomeval,
-                                         tups,
-                                         nproc=nproc,
-                                         chunksize=nproc)
-            data['gpt4_score'] = [x[0] for x in scores]
-            data['score'] = [x[1] for x in scores]
-            dump(data, record_file)
-
-        data = load(record_file)
         ret = LLaVABench_score(data).round(1)
         dump(ret, score_file)
         return ret
@@ -2022,46 +2078,43 @@ class VGRPBench(ImageBaseDataset):
         from .utils.vgrpbench.evaluation import (VGRPBench_atomeval, VGRPBench_get_system_prompt,
                                                  VGRPBench_score, build_prompt)
 
-        record_file = get_intermediate_file_path(eval_file, '_openai_result')
-        score_file = get_intermediate_file_path(eval_file, '_score', 'csv')
+        judge_name = judge_kwargs.setdefault('model', self.DEFAULT_JUDGE_MODEL)
+        tmp_file = get_judge_cache_file(eval_file, 'eval', judge_name)
+        record_file = get_judge_detail_file(eval_file, 'eval', judge_name)
+        score_file = get_judge_score_file(eval_file, judge_name, 'csv')
 
         nproc = judge_kwargs.pop('nproc', 4)
 
-        if not osp.exists(record_file):
-            data = load(eval_file)
-            lines = [data.iloc[i] for i in range(len(data))]
+        data = load(eval_file)
+        lines = [data.iloc[i] for i in range(len(data))]
+        indices = data['index'].tolist() if 'index' in data.columns else list(range(len(data)))
+        system_prompts = [VGRPBench_get_system_prompt(line) for line in lines]
+        prompts = [build_prompt(line) for line in lines]
+        scores = load_judge_cache(tmp_file)
+        pending = [idx for idx in indices if idx not in scores or vgrp_judge_failed(scores[idx])]
+        if pending:
+            pending_set = set(pending)
+            tups = []
+            for idx, system_prompt, prompt, line in zip(indices, system_prompts, prompts, lines):
+                if idx not in pending_set:
+                    continue
+                model = build_judge(temperature=0.0, system_prompt=system_prompt, **judge_kwargs)
+                tups.append((model, prompt, line))
 
-            system_prompts = [
-                VGRPBench_get_system_prompt(line) for line in lines
-            ]
+            scores = run_cached_tasks(
+                VGRPBench_atomeval,
+                tups,
+                pending,
+                tmp_file,
+                nproc=nproc,
+                chunksize=nproc,
+            )
 
-            models = [
-                build_judge(temperature=0.0,
-                            system_prompt=system_prompt,
-                            **judge_kwargs) for system_prompt in system_prompts
-            ]
-
-            prompts = [build_prompt(line) for line in lines]
-
-            tups = [(model, prompt, line)
-                    for model, prompt, line in zip(models, prompts, lines)]
-
-            # Original parallel processing
-            scores = track_progress_rich(VGRPBench_atomeval,
-                                         tups,
-                                         nproc=nproc,
-                                         chunksize=nproc)
-
-            data['perception_correct'] = [
-                x['perception_correct'] for x in scores
-            ]
-            data['answer_correct'] = [x['answer_correct'] for x in scores]
-            data['number_of_samples'] = [
-                x['number_of_samples'] for x in scores
-            ]
-            dump(data, record_file)
-
-        data = load(record_file)
+        ordered_scores = [scores.get(idx, {}) for idx in indices]
+        data['perception_correct'] = [score.get('perception_correct', 0) for score in ordered_scores]
+        data['answer_correct'] = [score.get('answer_correct', 0) for score in ordered_scores]
+        data['number_of_samples'] = [score.get('number_of_samples', 0) for score in ordered_scores]
+        dump(data, record_file)
 
         ret = VGRPBench_score(data).round(1)
         dump(ret, score_file)
@@ -2073,6 +2126,7 @@ class MMVet(ImageBaseDataset):
     TYPE = 'VQA'
 
     DEFAULT_JUDGE_MODEL = 'gpt-4-turbo'
+    AGGREGATION_OPTIONS = {}
 
     DATASET_URL = {
         'MMVet':
@@ -2090,6 +2144,7 @@ class MMVet(ImageBaseDataset):
     def evaluate(self, eval_file, **judge_kwargs):
         from .utils.mmvet import MMVet_acc, MMVet_auxeval
 
+        auxeval = getattr(self, 'AUXEVAL', MMVet_auxeval)
         model = judge_kwargs['model']
         storage = get_intermediate_file_path(eval_file, f'_{model}')
         tmp_file = get_intermediate_file_path(eval_file, f'_{model}', 'pkl')
@@ -2110,7 +2165,7 @@ class MMVet(ImageBaseDataset):
 
             if len(indices):
                 new_results = track_progress_rich(
-                    MMVet_auxeval,
+                    auxeval,
                     tups,
                     nproc=nproc,
                     chunksize=nproc,
@@ -2126,7 +2181,7 @@ class MMVet(ImageBaseDataset):
             data['log'] = [ans[idx]['log'] for idx in data['index']]
             dump(data, storage)
 
-        score, score_fine = MMVet_acc(storage)
+        score, score_fine = MMVet_acc(storage, **self.AGGREGATION_OPTIONS)
         score_pth = get_intermediate_file_path(storage, '_score', 'csv')
         score_fine_pth = get_intermediate_file_path(storage, '_score_fine', 'csv')
         dump(score, score_pth)
@@ -2835,22 +2890,25 @@ class MMNIAH(ImageBaseDataset):
             pass
         elif file_name == 'MM_NIAH_TEST.tsv':
             warnings.warn('The dataset tsv is not downloaded')
-            for i in range(len(url)):
-                if osp.exists(osp.join(data_root,
-                                       'part-a' + chr(ord('a') + i))):
-                    print('part_a' + chr(ord('a') + i) + ' is existed')
+            split_files = [osp.join(data_root, 'part-a' + chr(ord('a') + i)) for i in range(len(url))]
+            for part_url, part_path in zip(url, split_files):
+                if osp.exists(part_path):
+                    print(f'{osp.basename(part_path)} is existed')
                     continue
-                download_file(url[i], data_path)
-            file_prefix = 'part-'
-            output_file = data_path
-            split_files = sorted([
-                f for f in os.listdir(data_root) if f.startswith(file_prefix)
-            ])
-            with open(output_file, 'wb') as outfile:
-                # 逐个读取每个拆分文件并写入到输出文件
-                for filename in split_files:
-                    with open(osp.join(data_root, filename), 'rb') as infile:
-                        outfile.write(infile.read())
+                with tempfile.NamedTemporaryFile(dir=data_root, prefix=osp.basename(part_path) + '.',
+                                                 suffix='.tmp', delete=False) as temporary:
+                    temporary_path = temporary.name
+                try:
+                    download_file(part_url, temporary_path)
+                    os.replace(temporary_path, part_path)
+                finally:
+                    if osp.exists(temporary_path):
+                        os.remove(temporary_path)
+            with open(data_path, 'wb') as outfile:
+                # Concatenate only this dataset's shards, in their configured order.
+                for part_path in split_files:
+                    with open(part_path, 'rb') as infile:
+                        shutil.copyfileobj(infile, outfile)
             update_flag = True
         else:
             warnings.warn('The dataset tsv is not downloaded')
@@ -2909,9 +2967,11 @@ class MMNIAH(ImageBaseDataset):
             category = line['category']
             if category in ['visual-reasoning', 'find-image']:
                 answers = int(answers)
-            if is_correct(answers, predict):
-                MMNIAH_score[category] += 1
-                MMNIAH_score['total'] += 1
+            elif category in ['count-text', 'count-image'] and not isinstance(answers, list):
+                answers = json.loads(answers)
+            score = is_correct(answers, predict)
+            MMNIAH_score[category] += score
+            MMNIAH_score['total'] += score
             MMNIAH_num[category] += 1
             MMNIAH_num['total'] += 1
 
@@ -3230,7 +3290,7 @@ class TDBenchGrounding(ImageVQADataset):
 
         data['hit'] = scores
         data['category'] = 'visual_grounding'
-        result_file = get_intermediate_file_path(eval_file, f'_{method}_result')
+        result_file = get_intermediate_file_path(eval_file, f'_{method}_result', 'xlsx')
         dump(data, result_file)
 
         metric_name = 'Average Centroid Containment' if method == 'centroid' else 'Average IoU'
@@ -3267,42 +3327,119 @@ class TDBenchGrounding(ImageVQADataset):
 
 
 class ZEROBench(ImageVQADataset):
-    DATASET_URL = {'ZEROBench': 'https://opencompass.openxlab.space/utils/VLMEval/zerobench.tsv',
-                   'ZEROBench_sub': 'https://opencompass.openxlab.space/utils/VLMEval/zerobench_sub.tsv'}
-    DATASET_MD5 = {'ZEROBench': '600d5e89325f1dab5ad3fa2ea200cea6',
-                   'ZEROBench_sub': '2d2131bffb7f09ca099fdd0f3ad0392b'}
+    DATASET_URL = {
+        'ZEROBench': 'https://opencompass.openxlab.space/utils/VLMEval/ZEROBench.tsv',
+        'ZEROBench_v3': 'https://opencompass.openxlab.space/utils/VLMEval/ZEROBench_v3.tsv',
+        'ZEROBench_sub': 'https://opencompass.openxlab.space/utils/VLMEval/ZEROBench_sub.tsv',
+        'ZEROBench_sub_v3': 'https://opencompass.openxlab.space/utils/VLMEval/ZEROBench_sub_v3.tsv',
+    }
+    DATASET_MD5 = {
+        'ZEROBench': '5a04a75da6258dd558e89002925db456',
+        'ZEROBench_v3': 'ea980a05d8a6ad8058693aea42a3c4de',
+        'ZEROBench_sub': '7775abf7da9c85a24d42d0e4ed25c2d2',
+        'ZEROBench_sub_v3': '848347e947adcb24c28aeaaa4b5505e3',
+    }
+
+    DEFAULT_N_RUNS = 5
+    DEFAULT_JUDGE_MODEL = 'gpt-6-luna'
+    PASS_K_HIT_COL = 'Correct?'
+    PASS_K_DETAIL_FORMAT = 'csv'
 
     def evaluate(self, eval_file, **judge_kwargs):
-        data = load(eval_file).sort_values(by='index')
-        predictions = [str(x) for x in data['prediction']]
-        answers = [str(x) for x in data['answers']]
-        indexes = [str(x) for x in data['index']]
-        output_df = pd.DataFrame(columns=["Question_ID", "Ground_Truth", "Model_Output", "Correct?"])
-        for idx, (pred, ans, index) in enumerate(zip(predictions, answers, indexes)):
-            formatted_response = pred.strip()
-            # convert to lowercase
-            formatted_response = formatted_response.lower()
-            # try to extract final answer from curly braces
-            parsed_answer = ''
-            try:
-                pattern = r"\{(.*?)\}"
-                parsed_answer = re.findall(pattern, formatted_response)[-1]
-            except IndexError:
-                pass
+        """Keep exact hits, then judge unmatched full responses with ShortQA.
 
-            # evaluate via exact matching
-            correct = ans.strip().lower() in parsed_answer.lower()
-            # store results
-            results_row = {"Question_ID": idx,
-                           "Ground_Truth": ans,
-                           "Model_Output": pred,
-                           "Correct?": correct}
-            output_df = pd.concat([output_df, pd.DataFrame([results_row])],
-                                  ignore_index=True)
+        Use ``model='exact_matching'`` to reproduce the original scoring.
+        Judge errors raise rather than silently becoming incorrect answers.
+        """
+        from .image_shortqa import ShortQA_auxeval
 
-        # compute accuracy
-        accuracy = output_df["Correct?"].mean()
-        return {"accuracy": accuracy}
+        data = load(eval_file).sort_values(by='index').reset_index(drop=True)
+        judge_name = judge_kwargs.pop('model', self.DEFAULT_JUDGE_MODEL)
+        nproc = judge_kwargs.pop('nproc', 4)
+        judge_kwargs.setdefault(
+            'system_prompt',
+            'Use the reference answer as given; do not change its numbers or signs. '
+            'For ordered lists and move sequences, expand repetitions and verify the order '
+            'and count of every item. Extra or missing items are incorrect. '
+            'Return your judgment using exactly these tags: '
+            '[Begin Correctness]yes or no[End Correctness]\n'
+            '[Begin Reason]A brief explanation[End Reason]')
+        rows, tasks, keys, positions = [], [], [], []
+        for idx, line in data.iterrows():
+            pred, ans = str(line['prediction']), str(line['answers'])
+            extracted = re.findall(r'\{(.*?)\}', pred.strip().lower())
+            parsed_answer = extracted[-1] if extracted else ''
+            correct = ans.strip().lower() == parsed_answer.lower()
+            unavailable = pd.isna(line['prediction']) or not pred.strip() or pred.strip() == (
+                'Failed to obtain answer via API.')
+            rows.append({
+                'index': line['index'], 'Question_ID': idx, 'question': line['question'],
+                'Ground_Truth': ans, 'Model_Output': pred, 'Parsed_Answer': parsed_answer,
+                'Exact_Match': correct, 'Answer_Extracted': bool(extracted), 'Correct?': correct,
+                'judge_model': judge_name,
+                'judge_method': 'unavailable_prediction' if unavailable else 'exact_matching',
+                'judge_log': '',
+            })
+            if judge_name != 'exact_matching' and not correct and not unavailable:
+                item = line.copy()
+                item['answer'] = ans
+                item['prediction'] = pred
+                # ZeroBench references are literal strings, not serialized ShortQA lists.
+                item['answer_type'] = 'exactMatch'
+                content = json.dumps(
+                    [str(line['index']), line['question'], ans, pred, judge_kwargs['system_prompt']],
+                    ensure_ascii=False)
+                keys.append(hashlib.sha256(content.encode('utf-8')).hexdigest())
+                tasks.append(item)
+                positions.append(idx)
+
+        if tasks:
+            cache_file = get_judge_cache_file(eval_file, 'shortqa_v2', judge_name)
+            cached = load_judge_cache(cache_file)
+
+            def failed(result):
+                return (not isinstance(result, dict) or result.get('hit') not in (0, 1)
+                        or result.get('log') == 'Fail to Judge')
+
+            pending = [i for i, key in enumerate(keys) if failed(cached.get(key))]
+            if pending:
+                judge = build_judge(model=judge_name, **judge_kwargs)
+                cached = run_cached_tasks(
+                    ShortQA_auxeval, [(judge, tasks[i]) for i in pending],
+                    [keys[i] for i in pending], cache_file, nproc=nproc)
+            failures = []
+            for position, key in zip(positions, keys):
+                judged = cached.get(key)
+                row = rows[position]
+                row['judge_method'] = 'llm'
+                if failed(judged):
+                    row['Correct?'] = None
+                    row['judge_log'] = 'Fail to Judge'
+                    failures.append(row['index'])
+                else:
+                    row['Correct?'] = bool(judged['hit'])
+                    row['judge_log'] = judged['log']
+            if failures:
+                dump(pd.DataFrame(rows), get_judge_detail_file(eval_file, 'shortqa_v2', judge_name, 'csv'))
+                raise RuntimeError(f'ZeroBench judge failed for {len(failures)} sample(s): {failures}')
+
+        output_df = pd.DataFrame(rows)
+        result = {"accuracy": output_df["Correct?"].mean()}
+        dump(output_df, get_judge_detail_file(eval_file, 'shortqa_v2', judge_name, 'csv'))
+        dump(result, get_judge_score_file(eval_file, judge_name, 'json'))
+        dump(output_df, get_intermediate_file_path(eval_file, '_results', 'csv'))
+        dump(d2df(result), get_intermediate_file_path(eval_file, '_acc', 'csv'))
+        return result
+
+    @classmethod
+    def report_primary_metric(cls, metrics: dict | None) -> dict:
+        if not isinstance(metrics, dict) or not metrics:
+            return {}
+
+        for key in metrics:
+            if re.fullmatch(r'pass@\d+', str(key)):
+                return {str(key): metrics[key]}
+        return super().report_primary_metric(metrics)
 
     def build_prompt(self, line):
         if isinstance(line, int):
@@ -3652,8 +3789,10 @@ class MMEReasoning(ImageBaseDataset):
     TYPE = 'VQA'
     DEFAULT_JUDGE_MODEL = 'gpt-4o-mini'
 
-    DATASET_URL = {'MME-Reasoning': 'https://huggingface.co/datasets/U4R/MME-Reasoning/blob/main/MME_Reasoning.tsv'}
-    DATASET_MD = {'MME-Reasoning': 'b243f44778782d3821523689f6b40a1e'}
+    DATASET_URL = {
+        'MME-Reasoning': 'https://huggingface.co/datasets/InternScience/MME-Reasoning/resolve/main/MME_Reasoning.tsv'
+    }
+    DATASET_MD5 = {'MME-Reasoning': 'b243f44778782d3821523689f6b40a1e'}
 
     def build_prompt(self, line):
         if isinstance(line, int):
@@ -4189,26 +4328,22 @@ class MathCanvas(ImageBaseDataset):
             "temperature": 0.0,
         })
 
+        judge_name = judge_kwargs.setdefault('model', self.DEFAULT_JUDGE_MODEL)
         config = {'hint': self.HINT, 'judge_kwargs': judge_kwargs}
         config_file = get_intermediate_file_path(eval_file, '_config')
         with open(config_file, 'w', encoding='utf-8') as f:
             json.dump(config, f, ensure_ascii=False, indent=4)
 
-        detailed_results_file = get_intermediate_file_path(eval_file, '_meta')
-        if not os.path.exists(detailed_results_file):
-            print("Evaluating with judge, this may take a while...")
-            eval_results_list = evaluate_with_judge(eval_file, self.data, **judge_kwargs)
-            with open(detailed_results_file, 'w', encoding='utf-8') as f:
-                json.dump(eval_results_list, f, ensure_ascii=False, indent=4)
-        else:
-            print(f"Loading existing evaluation results from {detailed_results_file}")
-            eval_results_list = load(detailed_results_file)
+        tmp_file = get_judge_cache_file(eval_file, 'eval', judge_name)
+        detailed_results_file = get_judge_detail_file(eval_file, 'eval', judge_name, 'pkl')
+        print("Evaluating missing or failed samples with judge, if any...")
+        eval_results_list = evaluate_with_judge(eval_file, self.data, cache_file=tmp_file, **judge_kwargs)
+        dump(eval_results_list, detailed_results_file)
 
         summary_dict = summarize_mathcanvas_results(eval_results_list)
 
-        score_file = get_intermediate_file_path(eval_file, '_metrics', target_format='json')
-        with open(score_file, 'w', encoding='utf-8') as f:
-            json.dump(summary_dict, f, ensure_ascii=False, indent=4)
+        score_file = get_judge_score_file(eval_file, judge_name, 'json')
+        dump(summary_dict, score_file)
 
         return summary_dict
 
@@ -4345,23 +4480,14 @@ class CoreCognition(ImageBaseDataset):
 
     def evaluate(self, eval_file, **judge_kwargs):
         assert os.path.exists(eval_file), '{} does not exist!'.format(eval_file)
-        from .utils.corecognition import CoreCognition_acc, CoreCognition_eval
+        from .utils.corecognition import CoreCognition_acc, CoreCognition_eval_single
 
         nproc = judge_kwargs.pop('nproc', 4)
-        model = judge_kwargs.setdefault('model', self.DEFAULT_JUDGE_MODEL)
-        name_str_map = {'chatgpt-0125': 'openai', 'gpt-4-0125': 'gpt4', 'gpt-4o-mini': 'gpt4omini', 'gpt-4.1': 'gpt41'}
-        name_str = name_str_map[model] if model in name_str_map else model
+        judge_name = judge_kwargs.setdefault('model', self.DEFAULT_JUDGE_MODEL)
 
-        score_file = get_intermediate_file_path(eval_file, '_acc', 'csv')
-        if osp.exists(score_file):
-            acc = load(score_file)
-            return acc
-
-        model = build_judge(**judge_kwargs)
-        if not model.working():
-            warnings.warn('OPENAI API is not working properly, will use exact matching for evaluation')
-            warnings.warn(DEBUG_MESSAGE)
-            model = None
+        tmp_file = get_judge_cache_file(eval_file, 'extract', judge_name)
+        detail_file = get_judge_detail_file(eval_file, 'extract', judge_name)
+        score_file = get_judge_score_file(eval_file, judge_name, 'csv')
 
         data = load(eval_file)
         data = data.sort_values(by='index')
@@ -4378,11 +4504,31 @@ class CoreCognition(ImageBaseDataset):
         meta_merge = meta[['index', 'answer', 'category', 'l2-category', 'question_type']]
         data = data.merge(meta_merge, on='index', how='left')
 
-        # Evaluate predictions using hybrid matching with parallel processing
-        data['correct'] = CoreCognition_eval(model, data, nproc=nproc)
-
-        result_file = get_intermediate_file_path(eval_file, f'_{name_str}_result')
-        dump(data, result_file)
+        indices = data['index'].tolist()
+        judged = load_judge_cache(tmp_file)
+        pending = [idx for idx in indices if idx not in judged or corecognition_judge_failed(judged[idx])]
+        if pending:
+            model = build_judge(**judge_kwargs)
+            if not model.working():
+                warnings.warn('OPENAI API is not working properly, will use exact matching for evaluation')
+                warnings.warn(DEBUG_MESSAGE)
+                model = None
+            pending_set = set(pending)
+            tasks = [(model, row.to_dict()) for _, row in data.iterrows() if row['index'] in pending_set]
+            judged = run_cached_tasks(
+                CoreCognition_eval_single,
+                tasks,
+                pending,
+                tmp_file,
+                nproc=nproc,
+                chunksize=nproc,
+            )
+        ordered_results = [judged.get(idx, {}) for idx in indices]
+        data['judge_pred'] = [result.get('matched', 'Fail') for result in ordered_results]
+        data['judge_log'] = [result.get('judge_log', '') for result in ordered_results]
+        data['judge_method'] = [result.get('judge_method', 'failed') for result in ordered_results]
+        data['correct'] = [result.get('correct', 0) for result in ordered_results]
+        dump(data, detail_file)
 
         # Calculate accuracy
         acc = CoreCognition_acc(data)
