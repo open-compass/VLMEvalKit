@@ -500,9 +500,9 @@ api_models = {
         max_tokens=2048,
         retry=10,
     ),
-    "AtlasCloud_Qwen3-VL-235B-A22B-Thinking": partial(
+    "AtlasCloud_Qwen3.6-35B-A3B": partial(
         api.AtlasCloudAPI,
-        model="qwen/qwen3-vl-235b-a22b-thinking",
+        model="qwen/qwen3.6-35b-a3b",
         temperature=0,
         max_tokens=2048,
         retry=10,

@@ -24,7 +24,7 @@ class AtlasCloudAPI(BaseAPI):
 
     def __init__(
         self,
-        model: str = "qwen/qwen3-vl-235b-a22b-thinking",
+        model: str = "qwen/qwen3.5-397b-a17b",
         key: str = None,
         api_base: str = None,
         retry: int = 10,
