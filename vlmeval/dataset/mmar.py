@@ -169,13 +169,62 @@ class MMARDataset(AudioBaseDataset):
         assert dataset == 'MMAR', dataset
         data_root = LMUDataRoot()
         tsv_path = osp.join(data_root, f'{dataset}.tsv')
+        audio_dir = osp.join(data_root, 'audios', dataset)
         self.data_path = tsv_path
-        if osp.exists(tsv_path) and osp.getsize(tsv_path) > 0:
+        if self._cached_tsv_is_current(tsv_path, audio_dir):
             logger.info(f'Loading MMAR from {tsv_path}')
             data = _load_tsv_frame(tsv_path)
             self._validate_loaded_frame(data)
             return data
         return self._download_and_convert(tsv_path)
+
+    def _cached_tsv_is_current(self, tsv_path, audio_dir):
+        """Whether the cached TSV was built from the currently pinned metadata revision.
+
+        Returns False -- never raises -- for a missing, empty, unversioned, corrupt or stale cache,
+        so callers can simply rebuild the TSV. Placing the sidecar inside ``audio_dir`` also
+        invalidates the cached TSV if ``audio_dir`` is removed; ``load_data()`` uses this as an
+        optimistic fast path and ``_download_and_convert()`` re-checks it under the file lock.
+        """
+        version_path = osp.join(audio_dir, '.tsv_version.json')
+        try:
+            if not (osp.isfile(tsv_path) and osp.getsize(tsv_path) > 0):
+                return False
+            with open(version_path, 'r', encoding='utf-8') as f:
+                saved = json.load(f)
+            if not isinstance(saved, dict):
+                return False
+            if saved.get('meta_revision') != self.META_REVISION:
+                return False
+            if saved.get('meta_sha256') != self.META_SHA256:
+                return False
+            return saved.get('tsv_sha256') == _sha256_file(tsv_path)
+        except (OSError, ValueError, TypeError):
+            return False
+
+    def _write_tsv_version(self, tsv_path, audio_dir, tsv_sha=None):
+        """Atomically record which pinned metadata the cached TSV was built from.
+
+        Must be called while holding the MMAR file lock, right after the TSV is in place.
+        """
+        version_path = osp.join(audio_dir, '.tsv_version.json')
+        payload = {
+            'meta_revision': self.META_REVISION,
+            'meta_sha256': self.META_SHA256,
+            'tsv_sha256': tsv_sha or _sha256_file(tsv_path),
+        }
+        tmp_version = f'{version_path}.{os.getpid()}.tmp'
+        try:
+            with open(tmp_version, 'w', encoding='utf-8') as f:
+                json.dump(payload, f, sort_keys=True)
+                f.write('\n')
+            os.replace(tmp_version, version_path)
+        finally:
+            if osp.exists(tmp_version):
+                try:
+                    os.unlink(tmp_version)
+                except OSError:
+                    pass
 
     def _validate_loaded_frame(self, data):
         required = {'index', 'audio_path', 'question', 'choices', 'answer'}
@@ -208,11 +257,16 @@ class MMARDataset(AudioBaseDataset):
         lock_path = osp.join(audio_dir, '.mmar.lock')
 
         with _file_lock(lock_path):
-            if osp.exists(tsv_path) and osp.getsize(tsv_path) > 0:
+            # Re-check under the lock: a concurrent process may have rebuilt the TSV in the meantime.
+            if self._cached_tsv_is_current(tsv_path, audio_dir):
                 logger.info(f'Loading MMAR from {tsv_path}')
                 data = _load_tsv_frame(tsv_path)
                 self._validate_loaded_frame(data)
                 return data
+            if osp.exists(tsv_path):
+                logger.info(f'Rebuilding {tsv_path}: cached TSV is empty, unversioned, or does not match '
+                            f'the pinned metadata revision {self.META_REVISION[:12]} '
+                            f'(sha256={self.META_SHA256[:12]}).')
 
             meta_path = self._ensure_meta_downloaded(audio_dir)
             records = _load_meta_jsonl(meta_path)
@@ -222,21 +276,32 @@ class MMARDataset(AudioBaseDataset):
                 logger.warning(f'{missing_answer_count} / {len(records)} MMAR samples have answers not '
                                'matching any entry in choices; they are scored as-is.')
 
+            # Keyed on AUDIO_TAR_SHA256 via the .extracted sentinel, so a metadata-only refresh reuses
+            # the already extracted audio instead of re-downloading it.
             self._ensure_audio_extracted(hf_hub_download, audio_dir, records)
+
+            # Drop any stale sidecar before writing, so an interrupted rebuild cannot leave a matching
+            # version file next to a partial or outdated TSV.
+            version_path = osp.join(audio_dir, '.tsv_version.json')
+            try:
+                os.unlink(version_path)
+            except OSError:
+                pass
 
             tmp_tsv = f'{tsv_path}.{os.getpid()}.tmp.tsv'
             try:
                 dump(pd.DataFrame(records), tmp_tsv)
+                data = _load_tsv_frame(tmp_tsv)
+                self._validate_loaded_frame(data)
+                tsv_sha = _sha256_file(tmp_tsv)
                 os.replace(tmp_tsv, tsv_path)
+                self._write_tsv_version(tsv_path, audio_dir, tsv_sha=tsv_sha)
             finally:
                 if osp.exists(tmp_tsv):
                     try:
                         os.unlink(tmp_tsv)
                     except OSError:
                         pass
-
-            data = _load_tsv_frame(tsv_path)
-            self._validate_loaded_frame(data)
             logger.info(f'Prepared MMAR metadata at {tsv_path} ({len(data)} samples, '
                         f'choice counts={dict(sorted(choice_len_counter.items()))})')
             return data
