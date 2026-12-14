@@ -8,6 +8,7 @@ import pandas as pd
 from vlmeval.smp import (LMUDataRoot, dump, get_composite_child_eval_file,
                          get_intermediate_file_path, load, localize_df, read_ok, toliststr)
 from .activevision import ActiveVisionDataset
+from .acvbench import ACVBenchDataset
 from .asclepius import Asclepius
 from .audio_base import AudioBaseDataset
 from .av_speakerbench import AVSpeakerBench
@@ -70,6 +71,7 @@ from .image_mcq import (CVQA, LEGO, SCAM, AffordanceDataset, CustomMCQDataset, C
 from .image_mt import MMDUDataset
 from .image_shortqa import HLEDataset, ImageShortQADataset, PathVQA_TEST, PathVQA_VAL
 from .image_vqa import (BMMR, CRPE, LENS, MMNIAH, AyaVisionBench, CoreCognition, CountBenchQA,
+    ACVBenchDataset,
                         CustomVQADataset, ImageVQADataset, LLaVABench, LLaVABench_KO, LogicVista,
                         MathCanvas, MathVerse, MathVision, MathVista, MME_CoT, MMEReasoning,
                         MMReason, MMSci_Captioning, MMVet, MMVMBench, MTVQADataset, OCR_Reasoning,
