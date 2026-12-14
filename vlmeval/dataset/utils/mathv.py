@@ -1,3 +1,5 @@
+import ast
+import operator
 from collections import defaultdict
 
 import pandas as pd
@@ -22,6 +24,38 @@ except Exception as e:
 
 FAIL_MSG = 'Failed to obtain answer via API.'
 
+_BIN_OPS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.Pow: operator.pow,
+}
+_UNARY_OPS = {
+    ast.UAdd: operator.pos,
+    ast.USub: operator.neg,
+}
+
+
+def _eval_numeric_node(node):
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return node.value
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
+        return _UNARY_OPS[type(node.op)](_eval_numeric_node(node.operand))
+    if isinstance(node, ast.BinOp) and type(node.op) in _BIN_OPS:
+        left = _eval_numeric_node(node.left)
+        right = _eval_numeric_node(node.right)
+        if isinstance(node.op, ast.Pow) and abs(right) > 1000:
+            raise ValueError(f'Exponent too large: {right}')
+        return _BIN_OPS[type(node.op)](left, right)
+    raise ValueError(f'Unsupported numeric expression: {ast.dump(node)}')
+
+
+def _safe_numeric_eval(expr: str):
+    return _eval_numeric_node(ast.parse(expr, mode='eval').body)
+
 
 @timeout_decorator.timeout(30, use_signals=False)
 def is_equal(asw: str, gt_asw: str) -> bool:
@@ -33,8 +67,8 @@ def is_equal(asw: str, gt_asw: str) -> bool:
     if gt_asw == asw:
         return True
     try:
-        a = eval(gt_asw)
-        b = eval(asw)
+        a = _safe_numeric_eval(gt_asw)
+        b = _safe_numeric_eval(asw)
         if abs(a - b) < 1e-6:
             return True
     except Exception:
@@ -42,9 +76,12 @@ def is_equal(asw: str, gt_asw: str) -> bool:
     try:
         a = latex2sympy(gt_asw)
         b = latex2sympy(asw)
-        if abs(eval(str(a)) - eval(str(b))) < 1e-6:
-            return True
-        if abs(a - b) < 1e-6:
+        try:
+            if abs(a - b) < 1e-6:
+                return True
+        except Exception:
+            pass
+        if abs(float(a.evalf()) - float(b.evalf())) < 1e-6:
             return True
     except Exception:
         pass
