@@ -69,6 +69,8 @@ The files contain request metadata and the usage reported by the API only — **
 
 ### 2.2 Summary file
 
+Each key under `per_case` (shown as `"42"`) is the sample's `index` value, converted to a string for use as a JSON key. It matches `index` in the trace records; it is not a request or token count. The entry aggregates all API requests for that sample, including retries.
+
 ```json
 {
   "per_case": {

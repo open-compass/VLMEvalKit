@@ -69,6 +69,8 @@ PRED_FORMAT=tsv python run.py --api-mode --trace-usage \
 
 ### 2.2 汇总文件
 
+`per_case` 下的键（示例中的 `"42"`）是数据样本的 `index` 值，转成字符串后用作 JSON 键；它对应 trace 记录里的 `index`，不是请求数或 token 数。该项汇总这个样本的所有 API 请求，包括重试。
+
 ```json
 {
   "per_case": {
