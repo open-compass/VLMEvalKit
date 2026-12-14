@@ -94,6 +94,7 @@ from .memlens import MemLens
 from .miabench import MIABench
 from .mindcubebench import MindCubeBench
 from .mlvu import MLVU, MLVU_MCQ, MLVU_OpenEnded
+from .mmad import MMAD
 from .mmalignbench import MMAlignBench
 from .mmbench_video import MMBenchVideo
 from .mmesci import MMESCIDataset
@@ -110,6 +111,7 @@ from .mmrarebench import (MMRarebenchCrossmodal, MMRarebenchDiagnosis, MMRareben
 from .mmsafetybench import MMSafetyBenchDataset
 from .mmsibench import MMSIBench, MMSIVideoBench
 from .mmsu import MMSUDataset
+from .mmvet_v2 import MMVetV2
 from .moat import MOAT
 from .molrecbench_wild import MolRecBenchWildDataset
 from .moviechat1k import MovieChat1k
@@ -324,8 +326,9 @@ IMAGE_DATASET = [
     VisualOverload,
     ImageCaptionDataset, ImageYORNDataset, ImageMCQDataset, ImageVQADataset,
     MathVision, LENS, MMMUDataset, OCRBench, MathVista, LLaVABench, LLaVABench_KO, VGRPBench, MMVet,  # noqa: E501
+    MMVetV2,
     MTVQADataset, TableVQABench, MMLongBench, MemLens, MMLongBenchDoc, VCRDataset, MMDUDataset,
-    DUDE, DocScope, DominoBench, DisasterVQA,
+    DUDE, DocScope, DominoBench, DisasterVQA, MMAD,
     LongDocURL, GDPPDF,
     GDPPDFAA, GDPPDFForAC,
     SlideVQA, MUIRDataset, CCOCRDataset, GMAIMMBenchDataset, MMERealWorld,

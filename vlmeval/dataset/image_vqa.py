@@ -2126,6 +2126,7 @@ class MMVet(ImageBaseDataset):
     TYPE = 'VQA'
 
     DEFAULT_JUDGE_MODEL = 'gpt-4-turbo'
+    AGGREGATION_OPTIONS = {}
 
     DATASET_URL = {
         'MMVet':
@@ -2143,6 +2144,7 @@ class MMVet(ImageBaseDataset):
     def evaluate(self, eval_file, **judge_kwargs):
         from .utils.mmvet import MMVet_acc, MMVet_auxeval
 
+        auxeval = getattr(self, 'AUXEVAL', MMVet_auxeval)
         model = judge_kwargs['model']
         storage = get_intermediate_file_path(eval_file, f'_{model}')
         tmp_file = get_intermediate_file_path(eval_file, f'_{model}', 'pkl')
@@ -2163,7 +2165,7 @@ class MMVet(ImageBaseDataset):
 
             if len(indices):
                 new_results = track_progress_rich(
-                    MMVet_auxeval,
+                    auxeval,
                     tups,
                     nproc=nproc,
                     chunksize=nproc,
@@ -2179,7 +2181,7 @@ class MMVet(ImageBaseDataset):
             data['log'] = [ans[idx]['log'] for idx in data['index']]
             dump(data, storage)
 
-        score, score_fine = MMVet_acc(storage)
+        score, score_fine = MMVet_acc(storage, **self.AGGREGATION_OPTIONS)
         score_pth = get_intermediate_file_path(storage, '_score', 'csv')
         score_fine_pth = get_intermediate_file_path(storage, '_score_fine', 'csv')
         dump(score, score_pth)
