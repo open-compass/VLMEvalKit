@@ -120,6 +120,7 @@ from .mvh_bench import MVHBench
 from .mvu_eval import MVUEval
 from .NPMM import NPMM
 from .oceanocr import OceanOCRBench
+from .ocr_meta_reasoning import OCRMetaReasoning
 from .olmOCRBench.olmocrbench import olmOCRBench
 from .OmniDocBench.omnidocbench import OmniDocBench
 from .omnimat import OmniMat
@@ -358,7 +359,7 @@ IMAGE_DATASET = [
     WildprobeDataset,
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
-    VIALS,
+    VIALS, OCRMetaReasoning,
 ]
 
 # add by EASI team
