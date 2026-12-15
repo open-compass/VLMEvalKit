@@ -20,7 +20,7 @@ from .image_base import ImageBaseDataset
 
 logger = get_logger(__name__)
 
-# OCR prompt of the paper (Fig. 18): system instruction followed by the user request.
+# OCR prompt of the paper (Fig. 18), identical to pink.ocr.PROMPTS['default'].
 OCR_SYSTEM_PROMPT = (
     'You are a math assistant specializing in extracting mathematical question and answer '
     'content from handwritten images of math problems by middle or high school students. '
@@ -114,9 +114,12 @@ class FERMAT_PINK(ImageBaseDataset):
     def build_prompt(self, line):
         if isinstance(line, int):
             line = self.data.iloc[line]
+        # Same request as pink.ocr.transcribe: a system message, then a user turn with the text
+        # before the image.
         return [
-            dict(type='image', value=line['image_path']),
-            dict(type='text', value=f'{OCR_SYSTEM_PROMPT}\n\n{OCR_USER_PROMPT}'),
+            dict(role='system', type='text', value=OCR_SYSTEM_PROMPT),
+            dict(role='user', type='text', value=OCR_USER_PROMPT),
+            dict(role='user', type='image', value=line['image_path']),
         ]
 
     @classmethod

@@ -50,7 +50,53 @@ def test_load_keeps_original_images_and_builds_oracle(tmp_path, monkeypatch):
     with PILImage.open(row['image_path']) as image:
         assert image.size == (1200, 1600)
     prompt = dataset.build_prompt(0)
-    assert prompt[0]['type'] == 'image' and prompt[1]['value'].startswith(OCR_SYSTEM_PROMPT)
+    assert [(m['role'], m['type']) for m in prompt] == [('system', 'text'), ('user', 'text'), ('user', 'image')]
+    assert prompt[0]['value'] == OCR_SYSTEM_PROMPT and prompt[2]['value'] == row['image_path']
+
+
+def test_api_request_matches_official_pink_ocr(tmp_path, monkeypatch):
+    # The request an OpenAI-compatible model receives must match pink.ocr.transcribe:
+    # a system message, then a user turn with the text before the image.
+    from pink.ocr import transcribe
+
+    from vlmeval.api.gpt import OpenAIWrapper
+
+    monkeypatch.setenv('LMUData', str(tmp_path))
+    with mock.patch('datasets.load_dataset', return_value=_source()):
+        dataset = build_dataset('FERMAT_PINK')
+    image_path = dataset.data.iloc[0]['image_path']
+
+    sent = {}
+
+    def fake_inner(self, inputs, **kwargs):
+        sent['messages'] = self.prepare_inputs(inputs, kwargs.get('system_prompt'))
+        return 0, 'ok', 'ok'
+
+    model = OpenAIWrapper(model='gpt-4o', key='sk-test', api_base='http://localhost:8000/v1/chat/completions',
+                          retry=1)
+    with mock.patch.object(OpenAIWrapper, 'generate_inner', fake_inner):
+        assert model.generate(dataset.build_prompt(0)) == 'ok'
+
+    official = {}
+
+    def create(**kwargs):
+        official['messages'] = kwargs['messages']
+        return mock.Mock(choices=[mock.Mock(message=mock.Mock(content='ok'))])
+
+    client = mock.Mock()
+    client.chat.completions.create = create
+    transcribe(client, 'gpt-4o', image_path)
+
+    def shape(messages):
+        out = []
+        for m in messages:
+            content = m['content'] if isinstance(m['content'], list) else [dict(type='text', text=m['content'])]
+            out.append((m['role'], [(c['type'], c.get('text')) for c in content]))
+        return out
+
+    assert shape(sent['messages']) == shape(official['messages'])
+    assert [r for r, _ in shape(official['messages'])] == ['system', 'user']
+    assert [t for t, _ in shape(official['messages'])[1][1]] == ['text', 'image_url']
 
 
 def test_judge_config_maps_vlmevalkit_arguments(monkeypatch):
