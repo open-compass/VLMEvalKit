@@ -35,6 +35,7 @@ from .dsrbench import DSRBench
 from .dude import DUDE
 from .dynamath import Dynamath
 from .e3vqa import E3VQA
+from .ecdbench import ECDBench
 from .EgoExoBench.egoexobench import EgoExoBench_MCQ
 from .embspatialbench import EmbSpatialBench
 from .emma import EMMADataset
@@ -330,7 +331,7 @@ IMAGE_DATASET = [
     MathVision, LENS, MMMUDataset, OCRBench, MathVista, LLaVABench, LLaVABench_KO, VGRPBench, MMVet,  # noqa: E501
     MMVetV2,
     MTVQADataset, TableVQABench, MMLongBench, MemLens, MMLongBenchDoc, VCRDataset, MMDUDataset,
-    DUDE, DocScope, DominoBench, DisasterVQA, MMAD, TSRBench,
+    DUDE, DocScope, DominoBench, DisasterVQA, MMAD, TSRBench, ECDBench,
     LongDocURL, GDPPDF,
     GDPPDFAA, GDPPDFForAC,
     SlideVQA, MUIRDataset, CCOCRDataset, GMAIMMBenchDataset, MMERealWorld,
