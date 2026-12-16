@@ -300,6 +300,7 @@ class OpenAIResponsesWrapper(BaseAPI):
     def _collect_streaming_response(self, response):
         answer_parts = []
         final_response = response
+        terminal_response = response
         for event in response:
             event_type = _get_attr(event, 'type')
             if event_type == 'response.output_text.delta':
@@ -307,12 +308,18 @@ class OpenAIResponsesWrapper(BaseAPI):
                 if delta:
                     answer_parts.append(delta)
             elif event_type in ('response.completed', 'response.incomplete', 'response.failed'):
-                final_response = _get_attr(event, 'response', event)
+                # Keep the terminal event for trace metadata, but only
+                # `response.completed` may feed the answer fallback below.
+                # Letting incomplete/failed events do so would change the
+                # prediction whenever tracing is on.
+                terminal_response = _get_attr(event, 'response', event)
+                if event_type == 'response.completed':
+                    final_response = terminal_response
 
         answer = ''.join(answer_parts).strip()
         if not answer and final_response is not response:
             answer = _extract_response_text(final_response)
-        return answer, final_response
+        return answer, final_response, terminal_response
 
     def generate_inner(self, inputs, dataset=None, system_prompt=None, **kwargs) -> tuple:
         if self.adapter is not None:
@@ -347,22 +354,23 @@ class OpenAIResponsesWrapper(BaseAPI):
                 log_payload = json.dumps(_sanitize_payload_for_log(payload), ensure_ascii=False)
                 logger.info(f'Responses API request payload: {log_payload}')
             response = self.client.responses.create(**payload)
+            terminal_response = response
             if stream:
-                answer, response = self._collect_streaming_response(response)
+                answer, response, terminal_response = self._collect_streaming_response(response)
             else:
                 answer = _extract_response_text(response)
-            finish_reason = _extract_finish_reason(response)
+            finish_reason = _extract_finish_reason(terminal_response)
             if self.verbose:
                 logger.info(f'Finish reason: {finish_reason}')
             if not _is_finished_successfully(finish_reason):
                 log = (
                     f'Finish reason indicates an incomplete response: {finish_reason}. '
-                    f'Raw response: {_format_response_for_log(response)}'
+                    f'Raw response: {_format_response_for_log(terminal_response)}'
                 )
                 logger.warning(log)
             if self.adapter is not None:
                 answer = self.adapter.postprocess(answer, dataset=dataset)
-            return 0, answer, _format_response_for_log(response)
+            return 0, answer, _format_response_for_log(terminal_response)
         except Exception as err:
             if self.verbose:
                 logger.error(f'{type(err).__name__}: {err}')
