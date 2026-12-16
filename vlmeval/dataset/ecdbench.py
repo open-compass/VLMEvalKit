@@ -20,6 +20,7 @@ import pandas as pd
 from huggingface_hub import hf_hub_download
 
 from vlmeval.smp import LMUDataRoot, dump, get_intermediate_file_path, load
+from vlmeval.smp.status_report import is_number
 from vlmeval.utils import track_progress_rich
 from .image_base import ImageBaseDataset
 from .utils import build_judge
@@ -178,5 +179,9 @@ class ECDBench(ImageBaseDataset):
         dump(score, get_intermediate_file_path(eval_file, '_acc', 'csv'))
         return score
 
-    def report_primary_metric(self, metrics):
-        return 'Category=Overall|Accuracy'
+    @classmethod
+    def report_primary_metric(cls, metrics):
+        key = 'Category=Overall|Accuracy'
+        if isinstance(metrics, dict) and is_number(metrics.get(key)):
+            return {key: float(metrics[key])}
+        return super().report_primary_metric(metrics)
