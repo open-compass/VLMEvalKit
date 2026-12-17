@@ -54,8 +54,9 @@ produced by
 get_intermediate_file_path(eval_file, '_results')
 ```
 
-in any of the formats `csv`, `json`, `xlsx` (probed in that order), so a dataset that already writes
-a per-sample result table usually needs no change at all. Two things are worth doing:
+in any of the formats `csv`, `json`, `xlsx`, `tsv`, `jsonl`, `pkl` (probed in that order),
+so a dataset that already writes a per-sample result table usually needs no change at all. Two things
+are worth doing:
 
 - **Include an `index` column.** The wrapper joins detail rows to questions on `index` when the
   column exists. Without it, rows are aligned by position, which only works if your evaluator emits
@@ -91,7 +92,7 @@ attributes and hooks.
 | `PASS_K_HIT_COL` | `None` | The 0/1 column of the detail file; `None` disables `pass@N` / `pass^N` |
 | `PASS_K_DETAIL_SUFFIX` | `'_results'` | Suffix of that detail file, as passed to `get_intermediate_file_path` |
 | `PASS_K_DETAIL_FORMAT` | `None` | Pin the detail file's format; `None` means probe |
-| `PASS_K_DETAIL_PROBE` | `('csv', 'json', 'xlsx')` | Formats tried, in order, when the format is not pinned |
+| `PASS_K_DETAIL_PROBE` | `('csv', 'json', 'xlsx', 'tsv', 'jsonl', 'pkl')` | Formats tried, in order, when the format is not pinned |
 
 Overridable methods, for datasets that do not fit the defaults:
 
