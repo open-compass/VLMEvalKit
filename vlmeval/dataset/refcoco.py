@@ -133,9 +133,10 @@ class RefCOCODataset(ImageBaseDataset):
         if 'index' not in data:
             raise KeyError(f'RefCOCO TSV {source_path} must contain an `index` column.')
 
-        if 'image' not in data:
+        if 'image' not in data and 'image_path' not in data:
             raise KeyError(
-                f'RefCOCO TSV {source_path} must provide an `image` column containing base64-encoded data.'
+                f'RefCOCO TSV {source_path} must provide an `image` column containing base64-encoded data, '
+                'or an `image_path` column naming the image files.'
             )
 
         if 'question' not in data:
