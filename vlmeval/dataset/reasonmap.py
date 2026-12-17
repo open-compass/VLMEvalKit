@@ -25,6 +25,7 @@ from .utils.reasonmap import (clean_station_table, extract_route_answer, reasonm
 logger = get_logger(__name__)
 
 HF_REPO = 'FSCCS/ReasonMap'
+HF_REVISION = '8dc62a5fafe51edcb59891200ca3ba78414e7b3f'
 # The test set (11 cities, 312 samples) is published as the ``validation`` split.
 HF_TEST_FILE = 'data/reasonmap-1008-validation.parquet'
 # Station tables used by the scorer. They are not in the HF dataset for every city, so they are
@@ -50,10 +51,10 @@ def map_image_name(country, city):
     return f'{country}/{city}.png'
 
 
-def hf_dataset_file(repo_id, filename):
+def hf_dataset_file(repo_id, filename, revision=None):
     from huggingface_hub import hf_hub_download
 
-    return hf_hub_download(repo_id, filename, repo_type='dataset')
+    return hf_hub_download(repo_id, filename, repo_type='dataset', revision=revision)
 
 
 def atomic_dump(data, path):
@@ -61,27 +62,6 @@ def atomic_dump(data, path):
     tmp = f'{root}.tmp{os.getpid()}{ext}'
     dump(data, tmp)
     os.replace(tmp, path)
-
-
-# An .xlsx cell holds at most 32,767 characters; longer predictions are cut when the file is written.
-XLSX_CELL_LIMIT = 32767
-
-
-def warn_truncated_predictions(eval_file, predictions):
-    """Warn when predictions read from an .xlsx file were probably cut to the cell limit.
-
-    Thinking models often write more than 32,767 characters, so the cut drops the final answer and
-    the sample is scored as wrong. Saving predictions as TSV (``PRED_FORMAT=tsv``) avoids this.
-    """
-    if not str(eval_file).lower().endswith('.xlsx'):
-        return 0
-    n = int((predictions.astype(str).str.len() >= XLSX_CELL_LIMIT).sum())
-    if n:
-        logger.warning(
-            f'{n} of {len(predictions)} predictions in {eval_file} are {XLSX_CELL_LIMIT} characters long, '
-            'the .xlsx cell limit, so they were probably truncated and lost their final answer. '
-            'Rerun inference with PRED_FORMAT=tsv for long-output (e.g. thinking) models.')
-    return n
 
 
 def ensure_map_images(cities, maps_dir):
@@ -96,7 +76,7 @@ def ensure_map_images(cities, maps_dir):
     import pyarrow.parquet as pq
 
     logger.info(f'Extracting {len(missing)} ReasonMap map image(s) to {maps_dir}')
-    parquet = pq.ParquetFile(hf_dataset_file(HF_REPO, HF_TEST_FILE))
+    parquet = pq.ParquetFile(hf_dataset_file(HF_REPO, HF_TEST_FILE, HF_REVISION))
     for batch in parquet.iter_batches(batch_size=8, columns=['country', 'city', 'figure']):
         for country, city, figure in zip(*(batch.column(i).to_pylist() for i in range(3))):
             if (country, city) not in missing:
@@ -169,7 +149,7 @@ class ReasonMap(ImageBaseDataset):
         import pyarrow.parquet as pq
 
         logger.info(f'Converting {HF_REPO} ({HF_TEST_FILE}) for VLMEvalKit')
-        parquet = pq.ParquetFile(hf_dataset_file(HF_REPO, HF_TEST_FILE))
+        parquet = pq.ParquetFile(hf_dataset_file(HF_REPO, HF_TEST_FILE, HF_REVISION))
         columns = [c for c in parquet.schema_arrow.names if c not in ('figure', 'json')]
         records = parquet.read(columns=columns).to_pylist()
 
@@ -208,7 +188,6 @@ class ReasonMap(ImageBaseDataset):
 
     def evaluate(self, eval_file, **judge_kwargs):
         preds = load(eval_file)
-        warn_truncated_predictions(eval_file, preds['prediction'])
         meta = self.data.set_index(self.data['index'].astype(str))
 
         records = []

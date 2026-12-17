@@ -16,12 +16,13 @@ import pandas as pd
 from vlmeval.smp import d2df, dump, get_intermediate_file_path, get_logger, load
 from .image_base import ImageBaseDataset
 from .reasonmap import (atomic_dump, ensure_map_images, hf_dataset_file, map_image_name,
-                        reasonmap_data_dir, reasonmap_maps_dir, warn_truncated_predictions)
+                        reasonmap_data_dir, reasonmap_maps_dir)
 from .utils.reasonmap import extract_plus_answer, plus_groups, plus_is_correct, plus_weight
 
 logger = get_logger(__name__)
 
 HF_REPO = 'FSCCS/ReasonMap-Plus'
+HF_REVISION = '927bd5a6b10b7cdc2ef2427ec7e3a251608103a9'
 HF_TEST_FILE = 'data/test.parquet'
 
 
@@ -60,7 +61,7 @@ class ReasonMap_Plus(ImageBaseDataset):
         import pyarrow.parquet as pq
 
         logger.info(f'Converting {HF_REPO} ({HF_TEST_FILE}) for VLMEvalKit')
-        records = pq.read_table(hf_dataset_file(HF_REPO, HF_TEST_FILE)).to_pylist()
+        records = pq.read_table(hf_dataset_file(HF_REPO, HF_TEST_FILE, HF_REVISION)).to_pylist()
         rows = []
         for index, r in enumerate(records):
             # ``figure`` is a path such as ./maps/portugal/lisboa.png into the ReasonMap repository.
@@ -94,7 +95,6 @@ class ReasonMap_Plus(ImageBaseDataset):
 
     def evaluate(self, eval_file, **judge_kwargs):
         preds = load(eval_file)
-        warn_truncated_predictions(eval_file, preds['prediction'])
         meta = self.data.set_index(self.data['index'].astype(str))
 
         records = []

@@ -156,10 +156,7 @@ def via_mode_for_question(question_long):
 
 
 def unbox_route_answer(text):
-    """QVQ-style answers put the whole route inside ``\\boxed{\\text{...}}``; return it as plain text.
-
-    Only used when the plain answer has no parsable route section.
-    """
+    """Return the content of a ``\\boxed{...}`` answer, also unwrapping QVQ-style ``\\text{...}`` parts."""
     match = re.search(r'boxed{(.+)}', text, flags=re.S)
     if not match:
         return text
@@ -168,10 +165,24 @@ def unbox_route_answer(text):
     return '\n'.join(parts) if parts else boxed
 
 
+def _count_clean_sections(sections):
+    """Number of parsed sections without LaTeX / brace leftovers in their fields."""
+    return sum(
+        all(value and value != 'Wrong' and '\\' not in value and '{' not in value and '}' not in value
+            for value in (section['Route Name'], section['Departure Stop'], section['Arrival Stop']))
+        for section in sections
+    )
+
+
 def extract_route_answer(prediction):
     answer = strip_reasoning(prediction)
-    if not parse_route_sections(answer) and 'boxed{' in answer:
-        answer = unbox_route_answer(answer)
+    if 'boxed{' in answer:
+        unboxed = unbox_route_answer(answer)
+        # QVQ-style ``\boxed{\text{...}}`` answers still contain the field labels, so the raw
+        # string yields non-empty but garbled sections; unbox whenever it parses more cleanly.
+        if _count_clean_sections(parse_route_sections(unboxed)) > _count_clean_sections(
+                parse_route_sections(answer)):
+            answer = unboxed
     return answer
 
 
@@ -505,6 +516,12 @@ def find_math_answer(s):
 def extract_plus_answer(prediction):
     """Pull the short answer (number / letter / yes-no) out of a ReasonMap-Plus prediction."""
     model_answer = strip_reasoning(prediction)
+    if 'oxed{' in model_answer:
+        if model_answer.count('oxed{') > 1:
+            model_answer = '\\boxed{' + model_answer.split('oxed{')[-1]
+        # QVQ-style answers wrap the answer itself (e.g. ``\boxed{\text{B}}``); unboxing keeps
+        # find_math_answer from returning ``{b}`` instead of ``b``.
+        model_answer = unbox_route_answer(model_answer)
     if 'oxed{' not in model_answer:
         for flag in _PLUS_ANSWER_FLAGS:
             for variant in (flag, flag.replace('the', 'The')):
@@ -512,8 +529,6 @@ def extract_plus_answer(prediction):
                 model_answer = model_answer.split(variant)[-1].strip()
                 if variant in raw:
                     model_answer = model_answer.split('\n')[0].split('. ')[0]
-    elif model_answer.count('oxed{') > 1:
-        model_answer = '\\boxed{' + model_answer.split('oxed{')[-1]
     return find_math_answer(model_answer).rstrip('.').lstrip(':').strip()
 
 
