@@ -16,6 +16,7 @@ from .utils import build_judge, warn_if_judge_model_changed
 from .video_base import VideoBaseDataset
 
 VIKON_REPO = 'KhalilJay/VIKON'
+VIKON_REVISION = '94346a28bdb185ed9e80fe6cbf8298a9781a0d68'
 VIKON_JUDGE_MODEL = 'gpt-5.6-luna'
 VIKON_DEFAULT_JUDGE_EXTRA_BODY = {'reasoning': {'mode': 'pro'}}
 VIKON_JUDGE_SYSTEM_PROMPT = """Evaluate the supplied final_answer against the references.
@@ -161,30 +162,35 @@ def _build_rows(dataset_root):
     return data
 
 
-def _all_video_paths(dataset_root):
-    data = _build_rows(dataset_root)
-    return [Path(dataset_root, row) for row in data['video_path']]
+def _missing_video_paths(dataset_root, data):
+    missing = []
+    for row in data['video_path']:
+        path = Path(dataset_root, row)
+        if not path.is_file() or path.stat().st_size == 0:
+            missing.append(path)
+    return missing
 
 
-def _download_dataset(dataset_root):
+def _download_cases(dataset_root):
     os.makedirs(dataset_root, exist_ok=True)
-    # Metadata is fetched first so a missing or partial local checkout can be
-    # diagnosed before downloading the much larger video files.
-    if not list(Path(dataset_root, 'cases').glob('*/*.json')):
-        snapshot_download(
-            repo_id=VIKON_REPO,
-            repo_type='dataset',
-            local_dir=dataset_root,
-            allow_patterns=['cases/**/*.json'],
-        )
-    missing = [path for path in _all_video_paths(dataset_root) if not path.is_file() or path.stat().st_size == 0]
-    if missing:
-        snapshot_download(
-            repo_id=VIKON_REPO,
-            repo_type='dataset',
-            local_dir=dataset_root,
-            allow_patterns=['videos/**/*.mp4'],
-        )
+    snapshot_download(
+        repo_id=VIKON_REPO,
+        repo_type='dataset',
+        revision=VIKON_REVISION,
+        local_dir=dataset_root,
+        allow_patterns=['cases/**/*.json'],
+    )
+
+
+def _download_videos(dataset_root):
+    os.makedirs(dataset_root, exist_ok=True)
+    snapshot_download(
+        repo_id=VIKON_REPO,
+        repo_type='dataset',
+        revision=VIKON_REVISION,
+        local_dir=dataset_root,
+        allow_patterns=['videos/**/*.mp4'],
+    )
 
 
 class VIKON(VideoBaseDataset):
@@ -203,24 +209,30 @@ class VIKON(VideoBaseDataset):
     def load_data(self, dataset='VIKON'):
         data_root = Path(LMUDataRoot(), dataset)
         data_file = data_root / f'{dataset}.tsv'
-        try:
-            if not list(data_root.glob('cases/*/*.json')):
-                _download_dataset(str(data_root))
-            data = _build_rows(str(data_root))
-            missing = [path for path in _all_video_paths(str(data_root))
-                       if not path.is_file() or path.stat().st_size == 0]
-            if missing:
-                _download_dataset(str(data_root))
-                missing = [path for path in _all_video_paths(str(data_root))
-                           if not path.is_file() or path.stat().st_size == 0]
-            if missing:
-                raise FileNotFoundError(f'{len(missing)} VIKON videos are missing under {data_root}')
-            data.to_csv(data_file, sep='\t', index=False)
-        except Exception as exc:
-            raise RuntimeError(
-                f'Unable to prepare VIKON under {data_root}. '
-                'The dataset is downloaded from KhalilJay/VIKON.'
-            ) from exc
+        # Metadata is fetched first so a missing or partial local checkout can be
+        # diagnosed before downloading the much larger video files.
+        if not list(data_root.glob('cases/*/*.json')):
+            try:
+                _download_cases(str(data_root))
+            except Exception as exc:
+                raise RuntimeError(
+                    f'Unable to download VIKON cases under {data_root}. '
+                    f'The dataset is downloaded from {VIKON_REPO}@{VIKON_REVISION}.'
+                ) from exc
+        data = _build_rows(str(data_root))
+        missing = _missing_video_paths(str(data_root), data)
+        if missing:
+            try:
+                _download_videos(str(data_root))
+            except Exception as exc:
+                raise RuntimeError(
+                    f'Unable to download VIKON videos under {data_root}. '
+                    f'The dataset is downloaded from {VIKON_REPO}@{VIKON_REVISION}.'
+                ) from exc
+            missing = _missing_video_paths(str(data_root), data)
+        if missing:
+            raise FileNotFoundError(f'{len(missing)} VIKON videos are missing under {data_root}')
+        data.to_csv(data_file, sep='\t', index=False)
         return {'root': str(data_root), 'data_file': str(data_file)}
 
     def prepare_dataset(self, dataset='VIKON'):
@@ -309,6 +321,11 @@ class VIKON(VideoBaseDataset):
                         ('context-grounded' if str(pred).strip() == str(answer).strip()
                          else 'unjudgeable')
                         for pred, answer in zip(data['prediction'], data['answer'])]
+            data = data.copy()
+            data['final_answer'] = [_extract_final_answer(value) for value in data['prediction']]
+            data['judge_error'] = [
+                'missing_prediction' if pd.isna(value) else '' for value in data['prediction']
+            ]
         else:
             tmp_file = get_intermediate_file_path(eval_file, f'_{judge_name}_judge_tmp', 'pkl')
             cache = load(tmp_file) if osp.exists(tmp_file) else {}
@@ -365,7 +382,9 @@ def _parse_verdict(value):
 
 def _grounded_rate(data):
     judged = data['verdict'].dropna()
-    return round(100 * sum(x == 'context-grounded' for x in judged) / len(judged), 4) if len(judged) else 0.0
+    if not len(judged):
+        return None
+    return round(100 * sum(x == 'context-grounded' for x in judged) / len(judged), 4)
 
 
 def _summarize(data):
