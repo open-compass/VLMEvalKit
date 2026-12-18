@@ -9,6 +9,9 @@ place your answer between <ans></ans> tags. Only include your answer. Question:
 
 
 def extract_answer(prediction):
+    # An empty model response is read back from the prediction file as NaN
+    if pd.isna(prediction):
+        prediction = ''
     if '<ans>' in prediction:
         return prediction.split('<ans>')[1].split('</ans>')[0]
     else:
