@@ -130,17 +130,14 @@ def _extract_json_object(text):
 
 
 def _extract_verdict(text):
-    """Parse a judge response and return its first normalized verdict."""
+    """Parse the verdict for the single candidate sent to the judge."""
     parsed = _extract_json_object(text)
-    if not parsed:
+    if parsed is None:
         return None
-    for value in parsed.values():
-        if isinstance(value, dict):
-            value = value.get('conclusion')
-        verdict = normalize_verdict(value)
-        if verdict is not None:
-            return verdict
-    return None
+    value = parsed.get('预测答案0')
+    if isinstance(value, dict):
+        value = value.get('conclusion')
+    return normalize_verdict(value)
 
 
 def _failed_result(question, answer, model_response):
