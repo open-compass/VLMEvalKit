@@ -3,7 +3,9 @@ import re
 model_keys = ["model_response"]
 mapper = {"正确": "is_correct", "错误": "is_incorrect", "未尝试": "is_not_attempted"}
 
-_PUNCTUATION = re.compile(r"^[\s`*\"'“”‘’\[\](){}<>。．.，,！!？?：:；;、\-_/\\]+|[\s`*\"'“”‘’\[\](){}<>。．.，,！!？?：:；;、\-_/\\]+$")
+_PUNCTUATION = re.compile(
+    r"^[\s`*\"'“”‘’\[\](){}<>。．.，,！!？?：:；;、\-_/\\]+|[\s`*\"'“”‘’\[\](){}<>。．.，,！!？?：:；;、\-_/\\]+$"
+)
 _VERDICT_ALIASES = {
     "正确": "正确",
     "correct": "正确",
