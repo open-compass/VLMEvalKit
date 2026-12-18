@@ -6,6 +6,7 @@ import httpx
 import numpy as np
 
 from ..smp import encode_image_to_base64, get_logger
+from . import telemetry
 from .base import BaseAPI
 
 logger = get_logger(__name__)
@@ -199,10 +200,11 @@ class OpenAIResponsesWrapper(BaseAPI):
             max_keepalive_connections=2048,
             max_connections=4096,
         )
-        http_client = httpx.Client(
+        http_client = telemetry.sdk_http_client(httpx.Client(
             timeout=httpx.Timeout(self.timeout),
             limits=limits,
-        )
+            event_hooks=telemetry.sdk_http_hooks(),
+        ))
         return OpenAIClient(
             base_url=self.api_base,
             api_key=self.key,
@@ -304,7 +306,7 @@ class OpenAIResponsesWrapper(BaseAPI):
                 delta = _get_attr(event, 'delta', '')
                 if delta:
                     answer_parts.append(delta)
-            elif event_type == 'response.completed':
+            elif event_type in ('response.completed', 'response.incomplete', 'response.failed'):
                 final_response = _get_attr(event, 'response', event)
 
         answer = ''.join(answer_parts).strip()
