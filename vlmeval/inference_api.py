@@ -531,7 +531,8 @@ class APIEvalPipeline:
             model.set_dump_image(dataset.dump_image)
 
         use_custom_prompt = (
-            hasattr(model, 'use_custom_prompt')
+            not getattr(dataset, 'FIXED_HISTORY', False)
+            and hasattr(model, 'use_custom_prompt')
             and model.use_custom_prompt(dataset_name)
         )
         if use_custom_prompt:
@@ -696,6 +697,8 @@ class APIEvalPipeline:
 
     async def _worker(self):
         """Worker to inference every infernece tasks."""
+        from vlmeval.inference import get_generate_fn
+
         loop = asyncio.get_running_loop()
 
         while True:
@@ -723,7 +726,8 @@ class APIEvalPipeline:
                     )
                 else:
                     def inference_call():
-                        return model.generate(
+                        generate = get_generate_fn(model, cfg.dataset_obj)
+                        return generate(
                             message=task.prompt_struct,
                             dataset=task.dataset_name
                         )
