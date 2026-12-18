@@ -34,13 +34,14 @@ def check_ans_vqa(model, line):
     return score
 
 
-def get_dimension_rating(score_file):
-    score = load(score_file)
+def get_dimension_rating(score_file, *, mcq=False):
+    data = load(score_file)
     result_dict = {}
-    for idx, item in score.iterrows():
+    for idx, item in data.iterrows():
         question_type = eval(item['dimensions'])[0].split(',')[0]
         if question_type not in result_dict:
             result_dict[question_type] = [0, 0]
-        result_dict[question_type][0] += int(item['score'])
+        score = item['score']
+        result_dict[question_type][0] += int(score == 1) if mcq else int(score)
         result_dict[question_type][1] += 1
     return result_dict
