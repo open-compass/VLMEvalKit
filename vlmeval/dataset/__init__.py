@@ -185,6 +185,7 @@ from .videommev2 import VideoMMEv2
 from .videommmu import VideoMMMU
 from .videott import VideoTT
 from .viewspatialbench import ViewSpatialBench
+from .vikon import VIKON
 from .visfactor import VisFactor
 from .visualoverload import VisualOverload
 from .vl_rewardbench import VLRewardBench
@@ -384,7 +385,7 @@ VIDEO_DATASET = [
     EgoExoBench_MCQ, DREAM, VideoTT, VideoMMMU, MVUEval, OMTGBench, V2PBench, AVSpeakerBench,
     VideoMMEv2, ReVSI, SISBench, VideoEvalPro_MCQ, VideoEvalPro_OpenEnded, VRBenchDataset,
     FavorBench,
-    TimeLensBench, VideoOdysseyV, VUETR, ETBench
+    TimeLensBench, VideoOdysseyV, VUETR, ETBench, VIKON,
 ]
 
 # add by EASI team
