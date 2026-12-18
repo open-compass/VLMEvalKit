@@ -59,9 +59,13 @@ def text_to_int(text):
 def extract_count_from_prediction(prediction):
     """
     Extract an integer count (0-20) from a prediction string or number.
+    Reasoning models keep their trace in the prediction unless SPLIT_THINK is set,
+    so only the text after the last </think> is read, as split_thinking does.
     Returns None if extraction fails.
     """
     try:
+        if isinstance(prediction, str) and "</think>" in prediction:
+            prediction = prediction.rsplit("</think>", 1)[1]
         return text_to_int(prediction)
     except Exception:
         return None
