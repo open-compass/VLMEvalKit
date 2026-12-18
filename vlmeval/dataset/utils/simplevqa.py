@@ -3,7 +3,7 @@ import re
 model_keys = ["model_response"]
 mapper = {"正确": "is_correct", "错误": "is_incorrect", "未尝试": "is_not_attempted"}
 
-_PUNCTUATION = re.compile(r"[\s`*\"'“”‘’\[\](){}<>。．.，,！!？?：:；;、\-_/\\]+")
+_PUNCTUATION = re.compile(r"^[\s`*\"'“”‘’\[\](){}<>。．.，,！!？?：:；;、\-_/\\]+|[\s`*\"'“”‘’\[\](){}<>。．.，,！!？?：:；;、\-_/\\]+$")
 _VERDICT_ALIASES = {
     "正确": "正确",
     "correct": "正确",
@@ -14,10 +14,13 @@ _VERDICT_ALIASES = {
     "b": "错误",
     "未尝试": "未尝试",
     "notattempted": "未尝试",
+    "not attempted": "未尝试",
+    "not-attempted": "未尝试",
     "noattempt": "未尝试",
+    "no attempt": "未尝试",
     "c": "未尝试",
 }
-_CHINESE_VERDICTS = ("未尝试", "正确", "错误")
+_VERDICT_WRAPPER = re.compile(r"^(?:结论|判定|verdict|conclusion)\s*[:：]\s*", re.IGNORECASE)
 
 
 def normalize_verdict(value):
@@ -30,27 +33,11 @@ def normalize_verdict(value):
     if not isinstance(value, str):
         return None
 
-    text = _PUNCTUATION.sub("", value).lower()
-    if not text:
-        return None
-
-    if text in _VERDICT_ALIASES:
-        return _VERDICT_ALIASES[text]
-
-    # "不正确" contains "正确", so rule it out before prefix matching.
-    if text.startswith(("不正确", "不对", "不是")):
+    unwrapped = _VERDICT_WRAPPER.sub("", value.strip(), count=1)
+    text = _PUNCTUATION.sub("", unwrapped).lower()
+    if text in {"不正确", "不对", "答案不正确"}:
         return "错误"
-
-    # Tolerate short explanations such as "结论：正确".
-    for verdict in _CHINESE_VERDICTS:
-        if text.startswith(verdict) or text.endswith(verdict):
-            return verdict
-
-    for alias in ("notattempted", "noattempt"):
-        if text.startswith(alias) or text.endswith(alias):
-            return "未尝试"
-
-    return None
+    return _VERDICT_ALIASES.get(text)
 
 
 def SimpleVQAEval(data):
