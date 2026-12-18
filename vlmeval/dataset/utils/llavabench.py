@@ -81,12 +81,20 @@ def LLaVABench_atomeval(model, prompt):
 
 def LLaVABench_score(data):
     cates = ['overall'] + list(set(data['category']))
+    # Both evaluators record failed judgments as (-1, -1). Keep the split
+    # even when none of its judgments succeeded, but omit failures from both means.
+    valid = (data['score'] >= 0) & (data['gpt4_score'] >= 0)
+    if not valid.all():
+        logger.warning('Excluding %d failed LLaVABench judgments out of %d.', (~valid).sum(), len(data))
+        data = data[valid]
     ret = defaultdict(list)
 
     for c in cates:
         ret['split'].append(c)
         sub = data[data['category'] == c] if c != 'overall' else data
-        ret['Relative Score (main)'].append(np.mean(sub['score']) / np.mean(sub['gpt4_score']) * 100)
-        ret['VLM Score'].append(np.mean(sub['score']) * 10)
-        ret['GPT4 Score'].append(np.mean(sub['gpt4_score']) * 10)
+        vlm = sub['score'].mean()
+        reference = sub['gpt4_score'].mean()
+        ret['Relative Score (main)'].append(vlm / reference * 100 if reference > 0 else np.nan)
+        ret['VLM Score'].append(vlm * 10)
+        ret['GPT4 Score'].append(reference * 10)
     return pd.DataFrame(ret)
