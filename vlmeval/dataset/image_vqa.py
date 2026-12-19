@@ -2215,12 +2215,14 @@ class MTVQADataset(ImageBaseDataset):
             cate = line['category']
             score = 1.0 if ans in pred else 0.0
             category_scores[cate].append(score)
-            category_scores['Average'].append(score)
-        # Calculate the average score for each category, the score is normalized to [0, 100]
+        # Calculate the average score for each category (language), the score is normalized to [0, 100]
         category_averages = {
             category: np.mean(scores) * 100
             for category, scores in category_scores.items()
         }
+        # As in the official MTVQA scorer (scripts/acc.py), the overall score is the mean of the
+        # per-language accuracies, not the accuracy over all questions pooled together.
+        category_averages['Average'] = np.mean(list(category_averages.values()))
 
         result_file = get_intermediate_file_path(eval_file, '_acc', 'json')
         dump(category_averages, result_file)
