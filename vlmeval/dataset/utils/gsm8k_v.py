@@ -1,5 +1,6 @@
 import re
 from fractions import Fraction
+from numbers import Real
 
 import pandas as pd
 
@@ -24,6 +25,8 @@ def _get_last_paragraph(text):
 
 
 def extract_numerical_answer(text):
+    if isinstance(text, Real) and not isinstance(text, bool) and pd.notna(text):
+        return float(text)
     if not isinstance(text, str):
         return None
     text = str(text).strip()
@@ -158,9 +161,9 @@ def is_correct(prediction, ground_truth, tolerance=1e-3):
 
 def evaluate_gsm8k_v(eval_file, dataset_mode='visual_implicit'):
 
-    data = load(eval_file)
+    data = pd.DataFrame(load(eval_file))
     data['extracted_answer'] = data['prediction'].apply(extract_numerical_answer)
-    data['gt_answer'] = data['answer'].apply(lambda x: float(x) if x and str(x) != 'nan' else None)
+    data['gt_answer'] = data['answer'].apply(lambda x: float(x) if pd.notna(x) and x != '' else None)
     data['is_correct'] = data.apply(
         lambda row: is_correct(row['extracted_answer'], row['gt_answer']),
         axis=1
