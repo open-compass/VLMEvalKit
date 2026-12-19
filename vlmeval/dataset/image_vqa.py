@@ -129,12 +129,12 @@ class ImageVQADataset(ImageBaseDataset):
         data['eval_gt'] = [r['gt'] for r in res]
         data['eval_pred'] = [r['pred'] for r in res]
         data['eval_match'] = [r['match'] for r in res]
-        data['eval_score'] = [np.mean(r['match']) for r in res]
+        hit = hit_calculate(res, dataset)
+        data['eval_score'] = np.asarray(hit, dtype=float)
 
         detailed_result_file = get_intermediate_file_path(eval_file, '_results')
         dump(data, detailed_result_file)
 
-        hit = hit_calculate(res, dataset)
         ret = dict()
         if 'split' in data:
             splits = set(data['split'])
