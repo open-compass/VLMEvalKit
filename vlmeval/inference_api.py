@@ -775,6 +775,15 @@ class APIEvalPipeline:
                     f"❌ Worker error on {task.dataset_alias_name}/{task.sample_index}: {e}",
                     exc_info=True
                 )
+                # A missing prediction prevents evaluation from starting. Let the
+                # monitor finish once the remaining workers drain the queue.
+                if cfg.eval_status == EvalStatus.Pending:
+                    cfg.eval_status = EvalStatus.Error
+                    self._upsert_dataset_status(
+                        task.dataset_alias_name,
+                        status='done',
+                        error_message=str(e),
+                    )
             finally:
                 self.active_workers -= 1
                 self.queue.task_done()
