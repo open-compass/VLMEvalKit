@@ -9,7 +9,7 @@ import os.path as osp
 import pandas as pd
 from huggingface_hub import snapshot_download
 
-from vlmeval.smp import dump, get_cache_path, load
+from vlmeval.smp import dump, get_cache_path, get_intermediate_file_path, load
 from .image_mcq import ImageMCQDataset
 
 
@@ -200,7 +200,7 @@ class MedqbenchMCQDataset(ImageMCQDataset):
             **modality_accuracies
         }
 
-        score_file = eval_file.replace('.xlsx', '_score.json')
+        score_file = get_intermediate_file_path(eval_file, '_score', 'json')
         dump(result, score_file)
 
         print("\nMedQ-Bench evaluation completed!")
