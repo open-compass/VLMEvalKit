@@ -98,6 +98,46 @@ def multi_span_iou(pred, gt):
     return float(np.clip(inter / union, 0.0, 1.0)) if union > 0 else 0.0
 
 
+def centred_iou(pred, gt, duration):
+    """IoU of a window with the ground-truth length, centred at the predicted span's centre and clipped to
+    ``[0, duration]``; 0 for an empty or invalid prediction. It ignores the predicted length, so it shows
+    whether the model looked in the right place, separately from how long it said the moment lasts."""
+    if pred is None or len(pred) != 2 or pred[0] >= pred[1]:
+        return 0.0
+    centre, half = (pred[0] + pred[1]) / 2, (gt[1] - gt[0]) / 2
+    return temporal_iou((max(0.0, centre - half), min(float(duration), centre + half)), gt)
+
+
+def floor_metrics(rows, miou):
+    """Diagnostic metrics to report next to ``miou`` (in %), for ``rows`` of ``(pred, gt, duration)`` with
+    ``pred`` the scored span or None.
+
+    - ``whole_video_floor_mIoU``: mIoU of predicting ``[0, duration]`` for every query, a baseline that
+      needs no video;
+    - ``floor_norm_mIoU``: ``(mIoU - floor) / (100 - floor)``: 0 at the whole-video floor, 1 if perfect;
+    - ``cIoU``: mean :func:`centred_iou`, unparsed predictions scoring 0;
+    - ``pred_share``: mean predicted length as a % of the video, over valid predictions;
+    - ``len_err``: mean ``|log(predicted length / ground-truth length)|`` over valid predictions
+      (0 is exact, 0.69 is off by a factor of 2).
+    """
+    floor = 100 * float(np.mean([temporal_iou((0.0, float(d)), gt) for _, gt, d in rows]))
+    valid = [(p, gt, d) for p, gt, d in rows if p is not None and len(p) == 2 and p[0] < p[1]]
+    norm = float((miou - floor) / (100 - floor)) if floor < 100 else 0.0
+    ciou = 100 * float(np.mean([centred_iou(p, gt, d) for p, gt, d in rows]))
+    share, len_err = 0.0, 0.0
+    if valid:
+        share = 100 * float(np.mean([(p[1] - p[0]) / float(d) for p, _, d in valid]))
+        logs = [abs(np.log((p[1] - p[0]) / (gt[1] - gt[0]))) for p, gt, _ in valid if gt[1] > gt[0]]
+        len_err = float(np.mean(logs))
+    return {
+        'whole_video_floor_mIoU': floor,
+        'floor_norm_mIoU': norm,
+        'cIoU': ciou,
+        'pred_share': share,
+        'len_err': len_err,
+    }
+
+
 def recall_at(ious, thresholds=(0.3, 0.5, 0.7)):
     """``{'R1@t': % of queries with IoU >= t}`` for each threshold ``t``."""
     ious = np.asarray(ious, dtype=float)
