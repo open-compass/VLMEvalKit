@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import pandas as pd
+
 
 def _dump(obj, path):
     with open(path, 'wb') as f:
@@ -30,6 +32,7 @@ def _load_inference_api():
     smp.dump = _dump
     smp.get_logger = lambda name: logging.getLogger(name)
     smp.load = _load
+    smp.load_prediction_file = _load
     smp.upsert_dataset_status = lambda *args, **kwargs: None
 
     smp_log = types.ModuleType('vlmeval.smp.log')
@@ -89,6 +92,37 @@ class FakeCrashEvalDataset:
 
     def evaluate(self, result_file, **judge_kwargs):
         os._exit(1)
+
+
+class TestInferenceApiWorker(unittest.TestCase):
+
+    def test_worker_error_finishes_pipeline_and_keeps_successful_predictions(self):
+        inference_api = _load_inference_api()
+        dataset = mock.MagicMock()
+        dataset.data = pd.DataFrame({'index': [1, 2]})
+        dataset.__len__.return_value = len(dataset.data)
+        dataset.__getitem__.side_effect = dataset.data.iloc.__getitem__
+        model = mock.Mock(spec=['generate'])
+        model.generate.side_effect = [RuntimeError('API unavailable'), 'answer']
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg = inference_api.DatasetConfig(
+                dataset_name='Example',
+                dataset_obj=dataset,
+                model_name='mock',
+                model_obj=model,
+                work_dir=tmpdir,
+                result_file=str(Path(tmpdir) / 'pred.pkl'),
+                judge_kwargs={},
+            )
+            pipeline = inference_api.APIEvalPipeline([cfg], concurrency=1)
+            with mock.patch.object(inference_api, 'upsert_dataset_status') as update_status:
+                asyncio.run(asyncio.wait_for(pipeline.run(), timeout=5))
+
+            self.assertEqual(cfg.eval_status, inference_api.EvalStatus.Error)
+            self.assertEqual(update_status.call_args.kwargs['error_message'], 'API unavailable')
+            self.assertEqual(_load(pipeline._get_checkpoint_file('Example')), {'2': 'answer'})
+            self.assertFalse(Path(cfg.result_file).exists())
 
 
 class TestInferenceApiProcessHelpers(unittest.TestCase):
