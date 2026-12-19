@@ -847,6 +847,17 @@ api_models = {
         timeout=1200, 
         max_tokens=32768,
     ),
+    "Doubao-Seed-2.1-Pro-260915": partial(
+        api.DoubaoVL,
+        model="doubao-seed-2-1-pro-260915",
+        temperature=0,
+        retry=3,
+        verbose=False,
+        timeout=600,
+        max_tokens=32768,
+        video_llm=True,
+        use_responses_api=True,
+    ),
     # Shopee MUG-U
     'MUG-U-7B': partial(
         api.MUGUAPI, 
