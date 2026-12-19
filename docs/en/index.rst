@@ -27,6 +27,7 @@ We always welcome users' PRs (Pull Requests) and Issues to improve VLMEvalKit!
    Development.md
    ConfigSystem.md
    PassK.md
+   PolarisBench.md
 
 .. _Other Notes:
 .. toctree::
