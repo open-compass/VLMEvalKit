@@ -155,6 +155,7 @@ from .siuo import SIUODataset
 from .siuo_gen import SIUOGenDataset
 from .siuo_mcq import SIUOMCQDataset
 from .slidevqa import SlideVQA
+from .socialomni import SocialOmni
 from .sparbench import SparBench
 from .spatial457 import Spatial457
 from .spatial_dise import SpatialDISE
@@ -387,7 +388,7 @@ VIDEO_DATASET = [
     EgoExoBench_MCQ, DREAM, VideoTT, VideoMMMU, MVUEval, OMTGBench, V2PBench, AVSpeakerBench,
     VideoMMEv2, ReVSI, SISBench, VideoEvalPro_MCQ, VideoEvalPro_OpenEnded, VRBenchDataset,
     FavorBench,
-    TimeLensBench, VideoOdysseyV, VUETR, ETBench, VIKON,
+    TimeLensBench, VideoOdysseyV, VUETR, ETBench, VIKON, SocialOmni,
 ]
 
 # add by EASI team
