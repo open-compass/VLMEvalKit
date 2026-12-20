@@ -16,11 +16,13 @@ def encode_file_to_base64(path):
 
 def rescale_img(img, tgt=None):
     assert isinstance(tgt, tuple) and -1 in tgt
+    if tgt[0] == -1 and tgt[1] == -1:
+        raise ValueError('At least one target dimension must be positive, got (-1, -1).')
     w, h = img.size
     if tgt[0] != -1:
-        new_w, new_h = tgt[0], int(tgt[0] / w * h)
-    elif tgt[1] != -1:
-        new_w, new_h = int(tgt[1] / h * w), tgt[1]
+        new_w, new_h = tgt[0], max(1, int(tgt[0] / w * h))
+    else:
+        new_w, new_h = max(1, int(tgt[1] / h * w)), tgt[1]
     img = img.resize((new_w, new_h))
     return img
 
@@ -95,7 +97,7 @@ def mmqa_display(question, target_size=-1):
 
 def resize_image_by_factor(img, factor=1):
     w, h = img.size
-    new_w, new_h = int(w * factor), int(h * factor)
+    new_w, new_h = max(1, int(w * factor)), max(1, int(h * factor))
     img = img.resize((new_w, new_h))
     return img
 
@@ -143,6 +145,8 @@ def encode_image_to_base64(img, target_size=-1, fmt='JPEG', max_file_size=1e9, c
         image_new.save(img_buffer, format=fmt)
         image_data = img_buffer.getvalue()
         ret = base64.b64encode(image_data).decode('utf-8')
+        if image_new.size == (1, 1):
+            break
         factor *= min(1, (max_size / len(ret))**0.5)  # Fine-tune image size to fit requirement.
 
     if factor < 1:
@@ -178,7 +182,7 @@ def decode_base64_to_image(base64_string, target_size=-1):
 def decode_base64_to_image_file(base64_string, image_path, target_size=-1):
     image = decode_base64_to_image(base64_string, target_size=target_size)
     base_dir = osp.dirname(image_path)
-    if not osp.exists(base_dir):
+    if base_dir and not osp.exists(base_dir):
         os.makedirs(base_dir, exist_ok=True)
     image.save(image_path)
 
