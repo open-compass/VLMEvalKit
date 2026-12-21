@@ -1,6 +1,7 @@
 import os
 import re
 import string
+from collections import Counter
 
 import pandas as pd
 from tqdm import tqdm
@@ -55,8 +56,10 @@ def compute_f1(prediction, ground_truth):
         pred_tokens = norm_pred.split()
         gt_tokens = norm_gt.split()
 
-    common = set(pred_tokens) & set(gt_tokens)
-    num_same = len(common)
+    # Bag-of-tokens overlap (SQuAD-style): a set drops repeated tokens, so identical
+    # answers such as "哈哈" would score below 1.0
+    common = Counter(pred_tokens) & Counter(gt_tokens)
+    num_same = sum(common.values())
 
     if num_same == 0:
         return 0.0
