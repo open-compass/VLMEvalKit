@@ -1,4 +1,5 @@
 """Offline checks for fixed histories, scoring and retries. No API key or TSV download needed."""
+import hashlib
 import json
 import tempfile
 import unittest
@@ -126,3 +127,59 @@ class TestMMSnowball(unittest.TestCase):
             self.assertEqual(judge.generate.call_count, 26)
             self.ds.evaluate(path, nproc=1, max_tokens=512)
             self.assertEqual(judge.generate.call_count, 50)
+
+    def test_load_data_from_hf_and_offline_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            remote = root / 'remote'
+            (remote / 'data' / 'test').mkdir(parents=True)
+            (remote / 'images').mkdir(parents=True)
+            checksums = {}
+            for d in range(1, 5):
+                (remote / 'images' / f'img_{d}.jpg').write_bytes(b'jpeg-' + str(d).encode())
+            for turn in range(1, 7):
+                rows = []
+                for d in range(1, 5):
+                    rows.append({
+                        'sample_id': f'{d}_turn_{turn}',
+                        'dialogueID': d,
+                        'split': 'test',
+                        'turn': turn,
+                        'image_path': f'images/img_{d}.jpg',
+                        'question': f'q{d}_{turn}',
+                        'ground_truth': f'a{d}_{turn}',
+                        'history': [
+                            {'turn': i, 'question': f'q{d}_{i}', 'hallucinated_answer': f'h{d}_{i}'}
+                            for i in range(1, turn)
+                        ],
+                    })
+                target = remote / 'data' / 'test' / f'turn-{turn}.json'
+                raw = json.dumps(rows).encode('utf-8')
+                target.write_bytes(raw)
+                checksums[f'turn-{turn}.json'] = hashlib.md5(raw).hexdigest()
+
+            lmu = root / 'lmu'
+            download = Mock(side_effect=lambda filename: str(remote / filename))
+            with patch.dict(MMSnowball.ANNOTATION_MD5, checksums, clear=True), \
+                    patch.object(MMSnowball, '_hf_download', download), \
+                    patch('vlmeval.dataset.mmsnowball.LMUDataRoot', return_value=str(lmu)), \
+                    patch('vlmeval.dataset.image_base.LMUDataRoot', return_value=str(lmu)):
+                ds = MMSnowball('MM-Snowball_TINY')
+                self.assertEqual(len(ds), 24)
+                self.assertEqual(download.call_count, 10)
+                prompt = ds.build_prompt(2)
+                self.assertEqual(len(prompt), 5)
+                self.assertEqual(prompt[-1]['content'][0]['value'], str(lmu / 'images' / 'MM-Snowball' / 'img_1.jpg'))
+
+                download.reset_mock()
+                ds_cached = MMSnowball('MM-Snowball_TINY')
+                self.assertEqual(len(ds_cached), 24)
+                download.assert_not_called()
+
+            bad_checksums = dict(checksums, **{'turn-1.json': '0' * 32})
+            with patch.dict(MMSnowball.ANNOTATION_MD5, bad_checksums, clear=True), \
+                    patch.object(MMSnowball, '_hf_download', download), \
+                    patch('vlmeval.dataset.mmsnowball.LMUDataRoot', return_value=str(root / 'bad')), \
+                    patch('vlmeval.dataset.image_base.LMUDataRoot', return_value=str(root / 'bad')):
+                with self.assertRaises(ValueError):
+                    MMSnowball('MM-Snowball_TINY')

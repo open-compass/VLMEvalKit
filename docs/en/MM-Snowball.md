@@ -2,7 +2,7 @@
 
 [Paper](https://arxiv.org/abs/2606.00622) · [Reference code](https://github.com/jiangyyyue/MM-Snowball) · [Data](https://huggingface.co/datasets/FRENKIE-CHIANG/MM-Snowball) · [Leaderboard](https://frenkie-chiang.github.io/MM-Snowball/)
 
-MM-Snowball measures how earlier hallucinations affect visual question answering. `MM-Snowball` contains 2,000 test dialogues with six turns each (12,000 predictions). `MM-Snowball_TINY` contains the first four complete dialogues for smoke testing only.
+MM-Snowball measures how earlier hallucinations affect visual question answering. `MM-Snowball` contains 2,000 test dialogues with six turns each (12,000 predictions). `MM-Snowball_TINY` contains the first four complete dialogues for smoke testing only. Annotations (`data/test/turn-1.json` through `turn-6.json`) and test images are downloaded automatically from pinned Hugging Face revision `FRENKIE-CHIANG/MM-Snowball@443384fa` and cached under `$LMUData/MM-Snowball/` and `$LMUData/images/MM-Snowball/`.
 
 ## Run
 
