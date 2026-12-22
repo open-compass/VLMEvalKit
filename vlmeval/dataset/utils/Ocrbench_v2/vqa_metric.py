@@ -1,8 +1,6 @@
 import math
 import re
 
-import ipdb
-
 
 def levenshtein_distance(s1, s2):
     if len(s1) > len(s2):
@@ -20,131 +18,45 @@ def levenshtein_distance(s1, s2):
     return distances[-1]
 
 
+def _vqa_score(predict, answers, *, chinese=False, case_sensitive=False):
+    """Use the same short-answer and edit-distance rules for one or many references."""
+    def normalize(value):
+        if not isinstance(value, (str, int, float)):
+            return ""
+        text = str(value).strip().replace("\n", " ")
+        if not case_sensitive:
+            text = text.lower()
+        return text.replace(" ", "") if chinese else text
+
+    prediction = normalize(predict)
+    references = answers if isinstance(answers, list) else [answers]
+    best = 0
+    for reference in references:
+        answer = normalize(reference)
+        if not answer:
+            continue
+        short = len(answer.split(",")) < 4 if chinese else len(answer.split()) < 5
+        if short:
+            if answer in prediction:
+                return 1
+        else:
+            distance = levenshtein_distance(prediction, answer)
+            similarity = 1 - distance / max(len(prediction), len(answer))
+            if similarity >= 0.5:
+                best = max(best, similarity)
+    return best
+
+
 def vqa_evaluation(predict, answers):
-    score = 0
-    if isinstance(answers, list):
-        for j in range(len(answers)):
-            if isinstance(answers[j], (int, float)):
-                answers[j] = str(answers[j])
-            try:
-                answer = answers[j].lower().strip().replace("\n", " ")
-            except Exception:
-                ipdb.set_trace()
-            if isinstance(predict, (int, float)):
-                predict = str(predict)
-            predict = predict.lower().strip().replace("\n", " ")
-            if len(answer.split()) < 5:
-                if answer in predict:
-                    score = 1
-            else:
-                dist = levenshtein_distance(predict, answer)
-                length = max(len(predict), len(answer))
-                ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
-                ANLS_value = 1 - ANLS_value
-
-                if ANLS_value >= 0.5 and ANLS_value > score:
-                    score = ANLS_value
-
-    else:
-        answers = answers.lower().strip().replace("\n", " ")
-        predict = predict.lower().strip().replace("\n", " ")
-        if len(answers.split()) < 5:
-            if answers in predict:
-                score = 1
-            else:
-                dist = levenshtein_distance(predict, answers)
-                length = max(len(predict), len(answers))
-                ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
-                ANLS_value = 1 - ANLS_value
-
-                if ANLS_value >= 0.5 and ANLS_value > score:
-                    score = ANLS_value
-
-    return score
+    return _vqa_score(predict, answers)
 
 
 def cn_vqa_evaluation(predict, answers):
-    score = 0
-    if isinstance(answers, list):
-        for j in range(len(answers)):
-            if isinstance(answers[j], (int, float)):
-                answers[j] = str(answers[j])
-            try:
-                answer = answers[j].lower().strip().replace("\n", " ").replace(" ", "")
-            except Exception:
-                ipdb.set_trace()
-            if isinstance(predict, (int, float)):
-                predict = str(predict)
-            predict = predict.lower().strip().replace("\n", " ").replace(" ", "")
-            if len(answer.split(",")) < 4:
-                if answer in predict:
-                    score = 1
-            else:
-                dist = levenshtein_distance(predict, answer)
-                length = max(len(predict), len(answer))
-                ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
-                ANLS_value = 1 - ANLS_value
-
-                if ANLS_value >= 0.5 and ANLS_value > score:
-                    score = ANLS_value
-
-    else:
-        answers = answers.lower().strip().replace("\n", " ").replace(" ", "")
-        predict = predict.lower().strip().replace("\n", " ").replace(" ", "")
-        if len(answer.split(",")) < 4:
-            if answers in predict:
-                score = 1
-            else:
-                dist = levenshtein_distance(predict, answers)
-                length = max(len(predict), len(answers))
-                ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
-                ANLS_value = 1 - ANLS_value
-
-                if ANLS_value >= 0.5 and ANLS_value > score:
-                    score = ANLS_value
-
-    return score
+    return _vqa_score(predict, answers, chinese=True)
 
 
 def vqa_evaluation_case_sensitive(predict, answers):
-    score = 0
-    if isinstance(answers, list):
-        for j in range(len(answers)):
-            if isinstance(answers[j], (int, float)):
-                answers[j] = str(answers[j])
-            try:
-                answer = answers[j].strip().replace("\n", " ")
-            except Exception:
-                ipdb.set_trace()
-            predict = predict.strip().replace("\n", " ")
-            if len(answer.split()) < 5:
-                if answer in predict:
-                    score = 1
-            else:
-                dist = levenshtein_distance(predict, answer)
-                length = max(len(predict), len(answer))
-                ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
-                ANLS_value = 1 - ANLS_value
-
-                if ANLS_value >= 0.5 and ANLS_value > score:
-                    score = ANLS_value
-
-    else:
-        answers = answers.strip().replace("\n", " ")
-        predict = predict.strip().replace("\n", " ")
-        if len(answers.split()) < 5:
-            if answers in predict:
-                score = 1
-            else:
-                dist = levenshtein_distance(predict, answers)
-                length = max(len(predict), len(answers))
-                ANLS_value = 0.0 if length == 0 else float(dist) / float(length)
-                ANLS_value = 1 - ANLS_value
-
-                if ANLS_value >= 0.5 and ANLS_value > score:
-                    score = ANLS_value
-
-    return score
+    return _vqa_score(predict, answers, case_sensitive=True)
 
 
 def extract_first_number(string):

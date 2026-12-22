@@ -39,3 +39,31 @@ def test_counting_uses_best_reference_without_mutating_it(metrics):
 
 def test_counting_runaway_digits_do_not_interrupt_scoring(metrics):
     assert metrics.counting_evaluation('9' * 5000, [10], 'regression') == 0
+
+
+@pytest.mark.parametrize('metric,prediction,reference,expected', [
+    ('vqa_evaluation', 'ONE two three four five', 'one two three four five', 1),
+    ('vqa_evaluation', 'cats', 'catz', 0),
+    ('vqa_evaluation', 'invoice 271', 271, 1),
+    ('cn_vqa_evaluation', '上海 外滩', '上海外滩', 1),
+    ('cn_vqa_evaluation', '甲,乙,丙,丁', '甲,乙,丙,戊', 6 / 7),
+    ('vqa_evaluation_case_sensitive', 'AbC', 'abc', 0),
+    ('vqa_evaluation_case_sensitive', 'one two three four five', 'one two three four five', 1),
+])
+def test_scalar_reference_has_the_same_score_as_a_single_item_list(
+        metrics, metric, prediction, reference, expected):
+    score = getattr(metrics, metric)
+    assert score(prediction, [reference]) == pytest.approx(expected)
+    assert score(prediction, reference) == pytest.approx(expected)
+
+
+def test_vqa_reference_values_are_not_rewritten(metrics):
+    answers = [77, 'alternative']
+    assert metrics.vqa_evaluation('77', answers) == 1
+    assert answers == [77, 'alternative']
+
+
+def test_blank_or_missing_references_do_not_award_credit(metrics):
+    assert metrics.vqa_evaluation('a different word', [None, '  ', 'target']) == 0
+    assert metrics.cn_vqa_evaluation('正确', [None, '正确']) == 1
+    assert metrics.vqa_evaluation_case_sensitive('ABC', []) == 0
