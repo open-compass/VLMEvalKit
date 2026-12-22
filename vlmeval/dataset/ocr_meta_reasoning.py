@@ -554,10 +554,8 @@ class OCRMetaReasoning(ImageBaseDataset):
                 for name, score in successful.groupby(column)['score'].mean().items()
             }
 
-        answer_type_score = {}
-        for answer_type, score in successful.groupby('answer_type')['score'].mean().items():
-            form = 'numeric' if answer_type in ('integer', 'float') else answer_type
-            answer_type_score[form] = float(score)
+        answer_forms = successful['answer_type'].replace({'integer': 'numeric', 'float': 'numeric'})
+        answer_type_score = successful.groupby(answer_forms)['score'].mean().to_dict()
 
         ability_taxonomy = {
             f'{ability}::{taxonomy}': float(score)
