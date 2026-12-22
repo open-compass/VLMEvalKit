@@ -150,74 +150,43 @@ def vqa_evaluation_case_sensitive(predict, answers):
 def extract_first_number(string):
     match = re.search(r'\d+', string)
     if match:
-        return int(match.group())
+        try:
+            return int(match.group())
+        except ValueError:
+            # A runaway digit sequence can exceed the interpreter's conversion limit.
+            return None
     return None
 
 
 def counting_evaluation(predict, answers, eval_method):
-    score = 0
-
-    if isinstance(predict, str):
-        predict_processed = predict.lower().strip().replace("\n", " ")
-    elif math.isnan(predict):
+    if isinstance(predict, float) and not math.isfinite(predict):
         return 0
-    else:
-        predict_processed = int(predict)
-    if isinstance(answers, list):
-        temp_score = 0
-        for j in range(len(answers)):
-            if isinstance(answers[j], (int, float)):
-                answers[j] = str(answers[j])
-            answer = answers[j].lower().strip().replace("\n", " ")
-            if eval_method == "exact match":
-                if answer in predict:
-                    score = 1
-                else:
-                    score = 0
-            elif eval_method == "regression":
-                predict_number = extract_first_number(predict_processed)
-                if predict_number:
+    if not isinstance(predict, (int, float, str)):
+        return 0
 
-                    answer = int(answer)
+    prediction = str(predict).lower().strip().replace("\n", " ")
+    references = answers if isinstance(answers, list) else [answers]
+    if eval_method == "exact match":
+        normalized = (str(answer).lower().strip().replace("\n", " ") for answer in references if answer is not None)
+        return int(any(answer and answer in prediction for answer in normalized))
 
-                    if predict_number <= 0 or predict_number >= 2 * answer:
-                        score = 0
-                    else:
-                        iou = 1 - abs(predict_number - answer) / answer
-                        if iou > 0.5:
-                            score = iou
-                        else:
-                            score = 0
-                else:
-                    score = 0
-            if score > temp_score:
-                temp_score = score
-        score = temp_score
+    if eval_method != "regression":
+        return 0
+    predicted_count = extract_first_number(prediction)
+    if not predicted_count:
+        return 0
 
-    else:
-        answers = answers.lower().strip().replace("\n", " ")
-        predict = predict.lower().strip().replace("\n", " ")
-        if eval_method == "exact match":
-            if answer in predict:
-                score = 1
-            else:
-                score = 0
-        elif eval_method == "regression":
-            predict = extract_first_number(predict)
-            if predict:
-                answer = int(answer)
-                if predict <= 0 or predict >= 2 * answer:
-                    score = 0
-                else:
-                    iou = 1 - abs(predict - answer) / answer
-
-                    if iou > 0.5:
-                        score = iou
-                    else:
-                        score = 0
-            else:
-                score = 0
-    return score
+    best = 0
+    for answer in references:
+        try:
+            count = int(answer)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if 0 < predicted_count < 2 * count:
+            score = 1 - abs(predicted_count - count) / count
+            if score > 0.5:
+                best = max(best, score)
+    return best
 
 
 def math_expression_evaluation(predict, answers):
