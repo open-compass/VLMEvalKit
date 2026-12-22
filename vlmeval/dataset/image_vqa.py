@@ -4159,11 +4159,11 @@ class OCRBench_v2(ImageBaseDataset):
             predict_result.append(result_entry)
         res_data_list = process_predictions(predict_result)
         en_scores, cn_scores = ocrbench_v2_aggregate_accuracy(res_data_list)
-        score_en_overall = sum(en_scores.values()) / len(en_scores)
-        score_cn_overall = sum(cn_scores.values()) / len(cn_scores)
         final_score_dict = {**en_scores, **cn_scores}
-        final_score_dict["English Overall Score"] = score_en_overall
-        final_score_dict["Chinese Overall Score"] = score_cn_overall
+        # The official scorer reports an overall score only for a complete set of capabilities.
+        for language, scores, expected_capabilities in (('English', en_scores, 8), ('Chinese', cn_scores, 5)):
+            if len(scores) == expected_capabilities:
+                final_score_dict[f"{language} Overall Score"] = sum(scores.values()) / expected_capabilities
         score_pth = get_intermediate_file_path(eval_file, '_score', 'json')
         dump(final_score_dict, score_pth)
         return final_score_dict
