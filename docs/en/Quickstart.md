@@ -50,7 +50,8 @@ To infer with API models (GPT-4v, Gemini-Pro-V, etc.) or use LLM APIs as the **j
   HUNYUAN_SECRET_ID=
   # LMDeploy API
   LMDEPLOY_API_BASE=
-  # MiniMax API
+  # MiniMax API. For a key from the China platform, set MINIMAX_API_BASE=https://api.minimax.cn/v1
+  MINIMAX_API_BASE=
   MINIMAX_API_KEY=
   # You can also set a proxy for calling api models during the evaluation stage
   EVAL_PROXY=
