@@ -57,7 +57,7 @@ class MMVetV2(MMVet):
     DEFAULT_JUDGE_MODEL = 'gpt-6-luna'
     # Grade with the official v2 judge prompt instead of the v1 one.
     AUXEVAL = staticmethod(MMVetV2_auxeval)
-    AGGREGATION_OPTIONS = {'extra_capabilities': ('seq', ), 'separate_category_scores': True}
+    AGGREGATION_OPTIONS = {'extra_capabilities': ('seq', )}
     force_use_dataset_prompt = True
 
     # Convert the authors' release into a self-contained TSV on first use.
