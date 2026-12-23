@@ -2,6 +2,7 @@
 # Partly adopted from https://github.com/GT-Vision-Lab/VQA
 # Copyright (c) 2014, Aishwarya Agrawal
 
+import re
 from typing import Optional
 
 import numpy as np
@@ -185,6 +186,9 @@ def relaxed_correctness(target: str,
     5% of the gold answer. For non-numeric answers, we still need an exact match
     to consider an answer to be correct.”
 
+    A trailing full stop, a percent sign on only one side and commas between thousands are formatting:
+    '28.52%.' is correct for '28.52', and '1,408' for '1408'.
+
     Args:
       target: Target string.
       prediction: Predicted string.
@@ -195,6 +199,8 @@ def relaxed_correctness(target: str,
     """
 
     def _to_float(text: str) -> Optional[float]:
+        if re.fullmatch(r'[+-]?\d{1,3}(,\d{3})+(\.\d+)?%?', text):
+            text = text.replace(',', '')
         try:
             if text.endswith('%'):
                 # Convert percentages to floats.
@@ -203,15 +209,24 @@ def relaxed_correctness(target: str,
                 return float(text)
         except ValueError:
             return None
-    prediction = str(prediction)
-    target = str(target)
-    prediction_float = _to_float(prediction)
-    target_float = _to_float(target)
-    if prediction_float is not None and target_float is not None:
+
+    def _is_close(prediction_float: float, target_float: float) -> bool:
         if target_float == 0:
             return prediction_float == 0
         relative_change = abs(prediction_float - target_float) / abs(target_float)
         return relative_change <= max_relative_change
+
+    prediction = str(prediction).strip().rstrip('.')
+    target = str(target).strip().rstrip('.')
+    prediction_float = _to_float(prediction)
+    target_float = _to_float(target)
+    if prediction_float is not None and target_float is not None:
+        if _is_close(prediction_float, target_float):
+            return True
+        if prediction.endswith('%') != target.endswith('%'):
+            # ChartQA answers often leave out the percent sign: '28.52' for 28.52%.
+            return _is_close(_to_float(prediction.rstrip('%')), _to_float(target.rstrip('%')))
+        return False
     else:
         return prediction.lower() == target.lower()
 
