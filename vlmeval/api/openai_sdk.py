@@ -48,16 +48,17 @@ def _collect_streaming_content(response, verbose=False):
             if verbose:
                 logger.warning(f'Invalid streaming chunk: {data[:120]}')
             continue
-        if telemetry.active() and isinstance(chunk.get('usage'), dict):
-            response._vlme_usage = chunk['usage']
+        if isinstance(chunk.get('usage'), dict):
+            telemetry.observe(usage_raw=chunk['usage'])
         choices = chunk.get('choices') or []
-        if telemetry.active() and choices and choices[0].get('finish_reason'):
-            response._vlme_finish_reason = choices[0]['finish_reason']
+        if choices and choices[0].get('finish_reason'):
+            telemetry.observe(finish_reason=choices[0]['finish_reason'])
         part = _parse_stream_chunk(chunk)
         if part:
             answer_parts.append(part)
             chunk_count += 1
     answer = ''.join(answer_parts).strip()
+    telemetry.mark_body_done()
     if verbose:
         logger.info(
             f'Streaming finished: chunks={chunk_count}, chars={len(answer)}'
@@ -161,6 +162,30 @@ class OpenAISDKWrapper(BaseAPI):
             f'{type(self).__name__} must implement prepare_inputs()'
         )
 
+    def _request_headers(self):
+        return {
+            'Content-Type': 'application/json',
+            'Authorization': f'Bearer {self.key}',
+        }
+
+    def trace_capabilities(self):
+        caps = {telemetry.CAPABILITY_USAGE}
+        if not self.stream:
+            return frozenset(caps)
+        try:
+            ret_code, _, _ = self.generate_inner(
+                [{'type': 'text', 'value': 'ping'}],
+                max_tokens=1,
+                stream=True,
+                stream_options={'include_usage': True},
+            )
+        except Exception:
+            logger.warning('Trace stream_options probe failed; stream_options will not be added')
+            return frozenset(caps)
+        if ret_code == 0:
+            caps.add(telemetry.CAPABILITY_STREAM_OPTIONS)
+        return frozenset(caps)
+
     # ------------------------------------------------------------------
     # Core generation loop
     # ------------------------------------------------------------------
@@ -174,10 +199,7 @@ class OpenAISDKWrapper(BaseAPI):
 
         input_msgs = self.prepare_inputs(inputs, system_prompt)
 
-        headers = {
-            'Content-Type': 'application/json',
-            'Authorization': f'Bearer {self.key}',
-        }
+        headers = self._request_headers()
         payload = dict(model=self.model, messages=input_msgs, n=1, **kwargs)
         stream = payload.pop('stream', self.stream)
         if stream:
@@ -203,11 +225,30 @@ class OpenAISDKWrapper(BaseAPI):
                 answer = _collect_streaming_content(response, verbose=self.verbose)
             else:
                 resp_struct = json.loads(response.text)
-                answer = resp_struct['choices'][0]['message']['content'].strip()
+                choices = resp_struct.get('choices') or []
+                if choices and isinstance(choices[0], dict):
+                    message = choices[0].get('message') or {}
+                    answer = (message.get('content') or '').strip()
+                    telemetry.observe(finish_reason=choices[0].get('finish_reason'))
+                if isinstance(resp_struct.get('usage'), dict):
+                    telemetry.observe(usage_raw=resp_struct['usage'])
+                if ret_code != 0:
+                    telemetry.observe(error_payload=resp_struct)
+                telemetry.mark_body_done()
             if self.adapter is not None:
                 answer = self.adapter.postprocess(answer, dataset=dataset)
         except Exception as err:
             logger.error(f'{type(err)}: {err}')
             if self.verbose:
                 logger.error(response.text if hasattr(response, 'text') else response)
+            if ret_code != 0:
+                try:
+                    telemetry.observe(error_payload=json.loads(response.text))
+                except Exception:
+                    pass
+        if ret_code != 0 and stream:
+            try:
+                telemetry.observe(error_payload=json.loads(response.text))
+            except Exception:
+                pass
         return ret_code, answer, response

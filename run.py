@@ -547,7 +547,8 @@ You can launch the evaluation by setting either --data and --model or --config.
     parser.add_argument('--trace-usage', action='store_true',
                         help='Save token usage and request timing of inference API calls beside '
                              'prediction files (judge calls are not traced). '
-                             'Only takes effect with --api-mode; ignored (with a warning) otherwise.')
+                             'Only takes effect with --api-mode for inference; ignored (with a warning) '
+                             'otherwise and in --mode eval.')
     parser.add_argument('--keep-failed', action='store_true',
                         help='Keep failed predictions as-is instead of retrying them.')
     parser.add_argument(
@@ -1160,6 +1161,12 @@ def run_api_mode(args):
             f'Model "{model_name}" not found in supported_VLM. Consider using --base-url to specify an API endpoint.'
         model_builder = supported_VLM[model_name]
 
+    if telemetry.enabled:
+        try:
+            telemetry.probe_capabilities(model_builder())
+        except Exception as probe_err:
+            logger.warning(f'Trace capability probe skipped: {probe_err}')
+
     upsert_run_status(
         pred_root,
         eval_id=eval_id,
@@ -1332,7 +1339,12 @@ def run_api_mode(args):
 
 def main():
     args = parse_args()
-    if args.api_mode:
+    if args.mode == 'eval':
+        if args.trace_usage or telemetry.enabled:
+            logger.warning('Usage tracing (--trace-usage / VLME_TRACE_USAGE=1) only works for '
+                           'inference; it is disabled for --mode eval.')
+        telemetry.disable()
+    elif args.api_mode:
         if args.trace_usage:
             telemetry.enable()
     elif args.trace_usage or telemetry.enabled:

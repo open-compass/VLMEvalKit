@@ -200,11 +200,10 @@ class OpenAIResponsesWrapper(BaseAPI):
             max_keepalive_connections=2048,
             max_connections=4096,
         )
-        http_client = telemetry.sdk_http_client(httpx.Client(
+        http_client = httpx.Client(
             timeout=httpx.Timeout(self.timeout),
             limits=limits,
-            event_hooks=telemetry.sdk_http_hooks(),
-        ))
+        )
         return OpenAIClient(
             base_url=self.api_base,
             api_key=self.key,
@@ -225,6 +224,9 @@ class OpenAIResponsesWrapper(BaseAPI):
         if self.adapter is not None:
             return self.adapter.build_prompt(line, dataset)
         raise NotImplementedError
+
+    def trace_capabilities(self):
+        return frozenset({telemetry.CAPABILITY_USAGE})
 
     def _get_image_target_size(self, image_num):
         image_num = max(image_num, 1)
@@ -360,6 +362,14 @@ class OpenAIResponsesWrapper(BaseAPI):
             else:
                 answer = _extract_response_text(response)
             finish_reason = _extract_finish_reason(terminal_response)
+            usage_raw = telemetry.usage_dict(_get_attr(terminal_response, 'usage'))
+            telemetry.observe(
+                usage_raw=usage_raw,
+                finish_reason=finish_reason,
+                request_id=(getattr(terminal_response, '_request_id', None)
+                            or getattr(terminal_response, 'request_id', None)),
+                body_done=True,
+            )
             if self.verbose:
                 logger.info(f'Finish reason: {finish_reason}')
             if not _is_finished_successfully(finish_reason):
@@ -372,6 +382,7 @@ class OpenAIResponsesWrapper(BaseAPI):
                 answer = self.adapter.postprocess(answer, dataset=dataset)
             return 0, answer, _format_response_for_log(terminal_response)
         except Exception as err:
+            telemetry.observe_exception(err)
             if self.verbose:
                 logger.error(f'{type(err).__name__}: {err}')
                 logger.error(f'Finish reason: {_extract_finish_reason(response)}')

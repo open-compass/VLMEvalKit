@@ -127,9 +127,11 @@ class ClaudeSDKWrapper(BaseAPI):
             api_key=self.key,
             timeout=self.timeout,
             max_retries=0,
-            http_client=telemetry.sdk_http_client(
-                DefaultHttpxClient(event_hooks=telemetry.sdk_http_hooks())),
+            http_client=DefaultHttpxClient(),
         )
+
+    def trace_capabilities(self):
+        return frozenset({telemetry.CAPABILITY_USAGE})
 
     def _get_image_target_size(self, image_num):
         image_num = max(image_num, 1)
@@ -278,7 +280,15 @@ class ClaudeSDKWrapper(BaseAPI):
             answer = ''.join(
                 block.text for block in response.content if block.type == 'text'
             ).strip()
-            usage = telemetry.normalize_usage(self.extract_trace_data(response)['usage_raw'])
+            usage_raw = telemetry.usage_dict(getattr(response, 'usage', None))
+            telemetry.observe(
+                usage_raw=usage_raw,
+                finish_reason=getattr(response, 'stop_reason', None),
+                request_id=(getattr(response, '_request_id', None)
+                            or getattr(response, 'request_id', None)),
+                body_done=True,
+            )
+            usage = telemetry.normalize_usage(usage_raw)
             input_tokens = usage['prompt_tokens']
             output_tokens = usage['completion_tokens']
             reasoning_tokens = usage['reasoning_tokens']
@@ -296,6 +306,7 @@ class ClaudeSDKWrapper(BaseAPI):
                 answer = self.adapter.postprocess(answer, dataset=dataset)
             return 0, answer, response.model_dump_json()
         except Exception as err:
+            telemetry.observe_exception(err)
             if self.verbose:
                 logger.error(f'{type(err).__name__}: {err}')
             return -1, self.fail_msg, str(err)
