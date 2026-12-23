@@ -3,7 +3,7 @@ import argparse
 import ast
 import json
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
 
@@ -196,34 +196,27 @@ def load_predictions(file_path):
     return predictions
 
 
-def fix_list_format(item: str) -> Any:
-    """
-    Standardize string representations of lists, adding quotes around elements if missing,
-    and safely evaluate to Python list. Returns original item if parsing fails.
-    """
-    if not isinstance(item, str):
-        return item
-    match = re.match(r"^\[(.*)\]$", item.strip())
-    if not match:
-        return item
-    content = match.group(1)
-    corrected = re.sub(r"(?<!['\w])(\w[^,]*?)(?!['\w])", r"'\1'", content)
-    try:
-        return ast.literal_eval(f"[{corrected}]")
-    except (SyntaxError, ValueError):
-        return item
+# One item of a bracketed list: quoted (straight or curly quotes, commas allowed inside) or bare text up to the comma.
+_LIST_ITEM = re.compile(r"""\s*(?:['"‘’“”](?P<quoted>.*?)['"‘’“”]|(?P<bare>[^,]*?))\s*(?:,|$)""", re.DOTALL)
 
 
 def parse_to_list(text: str) -> Optional[List[str]]:
     """
-    Parses text to a list of strings if possible; strips quotes and whitespace.
+    Parses a bracketed list to a list of strings; returns None if the text is not one.
+
+    Used for both the target and the prediction. Items may be written as Python literals, in the curly
+    quotes the prompt shows ([’Answer1’, ’Answer2’]), or without quotes as in many targets ([Answer1, Answer2]).
     """
     if not isinstance(text, str):
         return None
-    try:
-        parsed = ast.literal_eval(text)
-    except Exception:
+    match = re.fullmatch(r"\[(.*)\]", text.strip(), re.DOTALL)
+    if not match:
         return None
+    try:
+        parsed = ast.literal_eval(match.group(0))
+    except Exception:
+        parsed = [m["bare"] if m["quoted"] is None else m["quoted"] for m in _LIST_ITEM.finditer(match.group(1))]
+        parsed = [x for x in parsed if x.strip()]
     if isinstance(parsed, list):
         return [str(x).strip(" '") for x in parsed]
     return None
@@ -277,9 +270,11 @@ def relaxed_correctness_chartqapro(
     Calculates relaxed correctness between target and prediction.
     Supports list inputs; uses year_flags to override year handling.
     """
-    fixed_t = fix_list_format(target)
-    t_list = parse_to_list(str(fixed_t)) or [str(target)]
+    t_list = parse_to_list(str(target)) or [str(target)]
     p_list = parse_to_list(str(prediction)) or [str(prediction)]
+    if len(t_list) == 1 and ',' in t_list[0] and len(p_list) > 1:
+        # Some targets hold several answers in one string (['2017, 2018']): compare the reply as one string too.
+        p_list = [', '.join(p_list)]
     n = len(t_list)
     # Expand year_flags for questions with multiple answers.
     if year_flags is not None and len(year_flags) < n:
