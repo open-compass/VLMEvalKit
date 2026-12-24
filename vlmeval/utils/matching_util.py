@@ -141,12 +141,13 @@ def can_infer_text(answer, choices):
     if len(answer) > 2 * sum(len(str(v)) for v in choices.values()):
         return False
     assert isinstance(choices, dict)
+    lower_choices_text = {}
     for k in choices:
         assert k in string.ascii_uppercase
-        choices[k] = str(choices[k]).lower()
+        lower_choices_text[k] = str(choices[k]).lower()
     cands = []
-    for k in choices:
-        if choices[k] in answer:
+    for k in lower_choices_text:
+        if lower_choices_text[k] in answer:
             cands.append(k)
     if len(cands) == 1:
         return cands[0]
