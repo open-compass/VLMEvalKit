@@ -13,7 +13,9 @@ PRED_FORMAT=tsv python run.py --api-mode --trace-usage \
 
 - `--trace-usage` 或环境变量 `VLME_TRACE_USAGE=1`，二者任一即可。
 - **只在 `--api-mode` 下生效。** 本地模式（不带 `--api-mode`，包括本地 GPU 模型）下两种开关都会被忽略：`run.py` 打印 warning 并关闭追踪，不生成任何 trace 文件。
+- **`--mode eval` 下不生效。** 无论是否设置 `--trace-usage` 或 `VLME_TRACE_USAGE=1`，`run.py` 都会在启动 pipeline 前打印 warning 并关闭追踪；只做评测时不生成 trace 文件，也不会发送能力探测请求。
 - **只追踪被评测模型的推理请求。** 评测阶段 judge 模型的请求不追踪，请求内容也不做任何修改。
+- **只有声明了追踪能力的 wrapper 会被追踪。** 见 [§5](#5-各模型类的-usage-来源)。支持 `OpenAIWrapper`、`OpenAISDKWrapper`（含 `LMDeployAPI`）、`OpenAIResponsesWrapper`、`ClaudeSDKWrapper`；其他 `BaseAPI` 子类继承空的能力集合，不会产生 trace 记录。
 - **不支持多轮数据集（`TYPE == 'MT'`，如 MMDU）。** 开启追踪时，只要 `--data` 中包含多轮数据集，`run.py` 会在启动 pipeline、发出任何请求之前抛出 `NotImplementedError` 并列出这些数据集。原因见 [§7](#7-已知限制)。
 
 ## 2. 输出文件
@@ -22,12 +24,14 @@ PRED_FORMAT=tsv python run.py --api-mode --trace-usage \
 
 | 文件 | 内容 |
 |---|---|
-| `my-model_MMBench_DEV_EN_trace.jsonl` | 逐请求记录，每行一个 JSON，包含失败请求和重试 |
+| `my-model_MMBench_DEV_EN_trace.jsonl` | 逐 `generate_inner()` 调用的记录，每行一个 JSON，包含失败请求和外层重试 |
 | `my-model_MMBench_DEV_EN_usage_summary.json` | 从 trace 重建的汇总：总计、逐样本、延迟分位数 |
 
 文件中只有请求元数据和 API 返回的 usage，**不包含 prompt、回答文本和凭证**。写 trace 或生成汇总失败时只打 warning，不影响推理和评测。
 
 ### 2.1 trace 记录
+
+记录使用 schema 版本 2：
 
 ```json
 {
@@ -39,14 +43,25 @@ PRED_FORMAT=tsv python run.py --api-mode --trace-usage \
   "request_start": "2026-12-01T12:00:03.512345+08:00",
   "latency_s": 1.84,
   "status_code": 200,
-  "finish_reason": "stop",
-  "error_type": null,
-  "provider_error_code": null,
   "ok": true,
   "request_id": "req_abc123",
   "usage_raw": {"prompt_tokens": 812, "completion_tokens": 5, "total_tokens": 817},
   "usage_norm": {"prompt_tokens": 812, "completion_tokens": 5, "total_tokens": 817,
-                 "reasoning_tokens": null, "cached_input_tokens": null, "cache_write_tokens": null}
+                 "reasoning_tokens": null, "cached_input_tokens": null, "cache_write_tokens": null},
+  "finish_reason": "stop",
+  "error_type": null,
+  "provider_error_code": null,
+  "schema": 2,
+  "call_id": "d0e6f6b0c1a24d2e9f7b3c1a5e8b9f00",
+  "seq": 0,
+  "wire": true,
+  "origin": "outer",
+  "parent_seq": null,
+  "outer_attempt": 0,
+  "t_start": "2026-12-01T12:00:03.512345+08:00",
+  "t_body_done": "2026-12-01T12:00:05.352345+08:00",
+  "latency_source": "body_done",
+  "metadata_error": null
 }
 ```
 
@@ -55,17 +70,29 @@ PRED_FORMAT=tsv python run.py --api-mode --trace-usage \
 | `index` / `dataset` | 样本 index（字符串）和数据集别名 |
 | `model` | 模型对象的 `model`（或 `model_id`）属性，否则为类名 |
 | `stage` | 目前固定为 `infer` |
-| `attempt` | 同一样本内的第几次请求，从 0 开始；`> 0` 计为一次重试（见 §4） |
-| `request_start` | 请求开始的本地时间（带时区，ISO 8601） |
-| `latency_s` | 单次请求耗时，不含重试之间的等待；流式请求包含读取完整个流的时间 |
-| `status_code` | HTTP 状态码；取不到时用大于 0 的 `ret_code`；传输层异常（超时、断连）为 `null` |
-| `finish_reason` | provider 返回的结束原因，例如 `stop`、`end_turn` 或 `completed`；无法获取时为 `null` |
-| `error_type` | 归一化的失败类型：`timeout`、`connection_error`、`http_429`、`context_length_exceeded`、`invalid_request`、`http_4xx`、`http_5xx`、`exception` 或 `empty_response`；成功请求为 `null` |
-| `provider_error_code` | provider 返回的错误 code/type；只有错误文本时，归一化为 `context_length_exceeded`、`rate_limit` 或 `invalid_request`；无法获取时为 `null` |
-| `ok` | `ret_code == 0`，回答非空且不包含 `fail_msg` |
-| `request_id` | 响应头 `x-request-id` / `request-id` 或 SDK 返回的 request id，没有则为 `null` |
-| `usage_raw` | 服务端返回的原始 usage 对象；没有返回则为 `null` |
 | `usage_norm` | 归一化后的 6 个 token 字段（见 §3） |
+| `finish_reason` | wrapper 推送的 provider 结束原因，例如 `stop`、`end_turn` 或 `completed`；无法获取时为 `null` |
+| `error_type` | 归一化的失败类型：`timeout`、`connection_error`、`http_429`、`context_length_exceeded`、`invalid_request`、`http_4xx`、`http_5xx`、`exception` 或 `empty_response`；成功请求为 `null` |
+| `provider_error_code` | 错误 payload 中 provider 返回的错误 code/type；只有错误文本时归一化为 `context_length_exceeded`、`rate_limit` 或 `invalid_request`；无法获取时为 `null` |
+| `ok` | `ret_code == 0`，回答非空且不包含 `fail_msg` |
+| `request_id` | wrapper 推送的响应头 `x-request-id` / `request-id` 或 SDK 返回的 request id，没有则为 `null` |
+| `usage_raw` | wrapper 解析出的原始 usage 对象；没有返回则为 `null` |
+| `attempt` | `outer_attempt` 的兼容别名：外层 `BaseAPI.generate()` 重试循环编号（从 0 开始） |
+| `outer_attempt` | 与 `attempt` 相同的值，作为显式的外层循环字段保留 |
+| `request_start` / `t_start` | 请求开始的本地时间（带时区，ISO 8601）；两个字段值相同 |
+| `t_body_done` | 响应正文消费完成的本地时间（`body_done`），或调用关闭时间（`call_close`） |
+| `latency_s` | 从请求开始到 `t_body_done` 的耗时；流式请求包含读取完整个流的时间，SDK wrapper 还包含 SDK 内部重试/退避等待；不含外层重试之间的等待 |
+| `latency_source` | wrapper 标记正文消费完时为 `body_done`，否则为 `call_close` |
+| `status_code` | HTTP 状态码，取自响应/log 或观测到的 SDK 异常；`ret_code == 0` 且未观测到状态时补为 `200`；无响应状态的传输层异常为 `null` |
+| `schema` | 记录 schema 版本（`2`） |
+| `call_id` | 一次 `BaseAPI.generate()` / `chat()` 调用内所有请求共享的标识 |
+| `seq` | 该调用内的请求序号，从 `0` 开始、唯一且连续；`seq > 0` 计为一次重试 |
+| `wire` | 是否实际发出了网络请求（当前为 `true`） |
+| `origin` | 请求来源；当前为 `outer`（运行时 `stream_options` 回退重发已移除） |
+| `parent_seq` | 预留的请求因果关系字段，当前为 `null` |
+| `metadata_error` | 推送元数据失败时记录（`observe_failed`、`finish_failed`），记录本身仍会写出 |
+
+只有 `attempt`、没有 `call_id` / `seq` 的旧 trace 文件仍可读取：`summarize()` 会在缺少 `seq` 时回退到 `attempt > 0` 判断重试。
 
 ### 2.2 汇总文件
 
@@ -101,8 +128,8 @@ PRED_FORMAT=tsv python run.py --api-mode --trace-usage \
 }
 ```
 
-- `calls`：请求数；`failed_calls`：`ok == false` 的请求数；`retries`：`attempt > 0` 的请求数。
-- `totals` 包含全部请求；`successful` 和 `failed` 按 `ok` 划分；`retry_attempts` 包含所有 `attempt > 0` 的请求，包括最终成功的重试，因此会与前两组重叠。
+- `calls`：记录数；`failed_calls`：`ok == false` 的记录数；`retries`：`seq > 0` 的记录数（缺少 `seq` 的旧记录按 `attempt > 0` 判断）。
+- `totals` 包含全部请求；`successful` 和 `failed` 按 `ok` 划分；`retry_attempts` 包含所有 `seq > 0` 的请求，包括最终成功的重试，因此会与前两组重叠。
 - `usage_reported_calls` / `usage_missing_calls`：至少有一个归一化 token 字段有数值的请求数，以及所有归一化字段都为 `null` 的请求数。缺失用量表示未知，不代表请求消耗了 0 个 token；例如中断请求可能已经产生消耗，但 provider 没有返回 usage。
 - token 字段是已知数值的合计，不估算缺失用量。某字段在这一组请求中从未有数值时，合计为 `null`；provider 明确返回 `0` 时仍为 `0`。如果只有部分请求报告了该字段，合计只包含已知值，需结合 `token_usage_calls` 判断覆盖情况。
 - `token_usage_calls`：每个 token 字段有数值的请求数。`total_tokens` 如果由已知的输入和输出 token 推导，也计为有值。
@@ -122,40 +149,40 @@ PRED_FORMAT=tsv python run.py --api-mode --trace-usage \
 |---|---|---|
 | `prompt_tokens` | `prompt_tokens`、`input_tokens`、`promptTokenCount`、`prompt_token_count`、`inputTokens` | 全部计费输入。Claude 的 `input_tokens` 不含缓存读写 |
 | `completion_tokens` | `completion_tokens`、`output_tokens`、`candidatesTokenCount`、`candidates_token_count`、`outputTokens` | 全部输出，含隐藏的推理/思考 token |
-| `total_tokens` | `total_tokens`、`totalTokenCount`、`total_token_count`、`totalTokens` | 都没有时为 `prompt_tokens + completion_tokens`（Claude 不返回 total） |
+| `total_tokens` | `total_tokens`、`totalTokenCount`、`total_token_count`、`totalTokens` | 都没有时为 `prompt_tokens + completion_tokens`；Claude 的 usage 含有 `cache_read_input_tokens` / `cache_creation_input_tokens` 时，还会加上 `cached_input_tokens + cache_write_tokens`（Claude 将它们与 `input_tokens` 分开上报） |
 | `reasoning_tokens` | `completion_tokens_details.reasoning_tokens`、`output_tokens_details.thinking_tokens`、`output_tokens_details.reasoning_tokens`、`thoughtsTokenCount`、`thoughts_token_count` | `completion_tokens` 的子集 |
 | `cached_input_tokens` | `prompt_tokens_details.cached_tokens`、`input_tokens_details.cached_tokens`、`cache_read_input_tokens`、`cachedContentTokenCount`、`cached_content_token_count`、`cacheReadInputTokens` | OpenAI 中是 `prompt_tokens` 的子集；Claude 中单独计数 |
-| `cache_write_tokens` | `cache_creation_input_tokens`、`cacheWriteInputTokens` | 写入缓存的输入 token，单独计数 |
+| `cache_write_tokens` | `cache_creation_input_tokens`、`cacheWriteInputTokens` | 写入缓存的输入 token，Claude 中单独计数 |
 
-后三个是明细字段，**不要再加到** `prompt_tokens` / `completion_tokens` / `total_tokens` 上。
+后三个是明细字段，**不要再加到** `prompt_tokens` / `completion_tokens` / `total_tokens` 上；唯一的例外是按上文为 Claude 推导 `total_tokens`。
 
 ## 4. 请求与重试如何被记录
 
-一次请求 = 一次 `generate_inner()` 调用，或 SDK 内部的一次 HTTP 发送。以下情况都会产生新记录：
+一次记录对应一次 `generate_inner()` 调用；SDK 内部重试和参数回退不会单独记录：
 
-| 情况 | `attempt` |
+| 情况 | 记录行为 |
 |---|---|
-| `BaseAPI.generate()` 的外层重试（`--retry`） | 等于外层循环编号 `i` |
-| SDK 内部重试（OpenAI Responses 使用 SDK 默认重试；Claude SDK 设置了 `max_retries=0`） | 每次重发在当前编号上 +1 |
-| 网关拒绝 `stream_options` 后的回退请求（见 §5） | 在当前编号上 +1 |
+| `BaseAPI.generate()` 的外层重试（`--retry`） | 每次尝试产生一条新记录，共享同一个 `call_id`；`seq` 递增（`0, 1, 2, ...`），`attempt` / `outer_attempt` 等于外层循环编号 |
+| SDK 内部重试（如 OpenAI Responses 使用 SDK 默认重试；Claude SDK 设置 `max_retries=0`） | 不单独记录。一条记录反映最终结果，`latency_s` 包含 SDK 内部重试和退避等待，中间失败在 trace 中不可见 |
+| 网关拒绝 `stream_options` | 不做运行时回退重发。是否支持由启动时的能力探测决定（见 §5）；不支持时不会添加 `stream_options` |
 
-SDK 内部重试通过 httpx 的 event hooks（`sdk_http_hooks()`）和包装后的 `client.send`（`sdk_http_client()`）观测：状态码 ≥ 400 的响应和传输层异常会在 SDK 重发前先落一条失败记录。只观测，不改变 SDK 的重试策略。
-
-请求异常（`generate_inner` 抛出）也会记录一条 `ok=false`、`status_code=null` 的记录，然后原样抛出，不改变原有的异常语义。
+`call_id` 和 `seq` 由一次 `generate()` 调用共享的 call scope 分配，因此跨外层重试的请求编号唯一且连续。`generate_inner` 抛出异常时，会记录一条 `ok=false` 的记录（观测到状态/异常时填入对应元数据），并原样重新抛出，不改变原有的错误处理。
 
 ## 5. 各模型类的 usage 来源
 
-| 模型类 | 请求方式 | usage 来源 |
-|---|---|---|
-| `OpenAIWrapper`（`GPT4V` 等） | `requests.post` | 非流式：响应 JSON 的 `usage`；流式：最后一个带 `usage` 的 chunk |
-| `OpenAISDKWrapper` / `LMDeployAPI` | `requests.post` | 同上 |
-| `OpenAIResponsesWrapper` | OpenAI SDK + httpx | 字符串 log 中序列化的响应 JSON 的 `usage` |
-| `ClaudeSDKWrapper` | Anthropic SDK + httpx | 同上；原有的 token 日志也改为复用 `normalize_usage()` |
-| 其他 `BaseAPI` 子类 | — | `BaseAPI.extract_trace_data()`：从结构化响应中一起提取 usage 和 finish reason；原始 dict log 保留给 agent `extra_records`，不作为 API 元数据解析 |
+| 模型类 | 请求方式 | usage / 元数据来源 | `trace_capabilities()` |
+|---|---|---|---|
+| `OpenAIWrapper`（`GPT4V`、`GPTAudio` 等） | `requests.post` | 非流式：解析后的响应 JSON；流式：chunks；通过 `telemetry.observe()` 推送 | `{'usage'}`，探测接受时额外含 `'stream_options'`（仅流式） |
+| `OpenAISDKWrapper` / `LMDeployAPI` / `ARM_thinker` | `requests.post` | 同上 | 同上 |
+| `OpenAIResponsesWrapper` | OpenAI SDK | 解析后的终止响应（`usage`、finish reason、request id）通过 `telemetry.observe()` 推送 | `{'usage'}`（不探测） |
+| `ClaudeSDKWrapper` | Anthropic SDK | 解析后的 message 响应（`usage`、`stop_reason`、request id）通过 `telemetry.observe()` 推送 | `{'usage'}`（不探测） |
+| 其他 `BaseAPI` 子类 | — | 不追踪：`BaseAPI.trace_capabilities()` 返回空集合 | `frozenset()` |
 
-**流式请求的 `stream_options`。** 追踪开启且 payload 为 `stream=True`、调用方没有自带 `stream_options` 时，`telemetry.streaming_post()` 会加上 `stream_options={"include_usage": true}`，让服务端在最后一个 chunk 返回 usage。如果网关返回 4xx 且错误正文里出现 `stream_options` 或 `include_usage`，会去掉该参数重发一次，两次请求都被记录。其他 4xx（参数错误、上下文超长、图片问题等）原样返回，不会重发。追踪关闭时不添加该参数。
+**追踪能力与能力探测。** 各 wrapper 通过 `trace_capabilities()` 声明支持的追踪能力。`BaseAPI` 默认返回空集合，表示该模型不产生 trace 记录。追踪开启时，`run.py` 在构造模型之后调用一次 `telemetry.probe_capabilities(model_builder())`，结果按 `(wrapper 类, api_base, model)` 在本次运行内缓存。`OpenAIWrapper` / `OpenAISDKWrapper` 仅在 `self.stream` 为真时探测：用最小 ping 请求调用自身的 `generate_inner()` 一次，参数为 `max_tokens=1`、`stream=True`、`stream_options={"include_usage": True}`。因为复用了 wrapper 的真实请求构造逻辑，模型专属的参数规则（例如 o 系列/gpt-5 使用 `max_completion_tokens` 并移除 `temperature`、gemini 特例、adapter 的 payload 处理）对探测同样生效。`ret_code == 0` 表示端点接受 `stream_options`，能力集合加入该能力。非流式模型跳过探测。探测请求不会写入 trace 或汇总，但它是一次真实 API 请求（一次很小的流式请求），可能产生费用。
 
-**log 类型保持不变。** Responses 和 Claude SDK 的 `generate_inner` 仍返回字符串 log；共享的 `extract_trace_data()` 会从该字符串或响应对象中一起解析 usage 和 finish reason。原始 dict log 仍保留给 `BaseAPI.generate()` 中 agent 评测的 `extra_records` 返回路径，不从其中解析 trace 元数据。
+**流式请求的 `stream_options`。** 只有当前模型的能力集合包含 `stream_options`、payload 为流式且调用方没有设置 `stream_options` 时，`telemetry.streaming_post()` 才会加上 `stream_options={"include_usage": true}`。运行时没有重试或回退；如果网关拒绝该参数，响应按普通请求错误处理。追踪关闭时不添加该参数。
+
+**元数据由 wrapper 主动推送。** wrapper 把已经解析好的元数据传给 `telemetry.observe()` / `telemetry.mark_body_done()` / `telemetry.observe_exception()`；telemetry 不解析 `log` 的值，也不读取响应正文。`generate_inner()` 的返回值和 log 类型保持不变。
 
 ## 6. 续跑（`--reuse`）
 
@@ -167,21 +194,23 @@ SDK 内部重试通过 httpx 的 event hooks（`sdk_http_hooks()`）和包装后
 
 ## 7. 已知限制
 
-- **多轮数据集不支持（开启追踪时直接报错）。** `BaseAPI.chat_inner()` 在请求抛异常时会截掉最早的一轮对话再重试，这些截断重试沿用外层 `chat()` 的 `attempt` 编号，不会计入 `retries`，且外层第 0 轮与后续轮次的计数规则不一致。修复前先拒绝这一组合，避免产出错误的统计。
-- **只追踪 `--api-mode` 的推理阶段。** 本地模式和 judge 请求都不追踪。
+- **多轮数据集不支持（开启追踪时直接报错）。** 开启追踪时 `run.py` 会拒绝包含 `TYPE == 'MT'` 数据集的 `--data`，见 §1。
+- **只追踪 `--api-mode` 的推理阶段。** 本地模式、`--mode eval` 和 judge 请求都不追踪。
+- **只有声明了能力的 wrapper 会被追踪。** `OpenAIWrapper`、`OpenAISDKWrapper`/`LMDeployAPI`、`OpenAIResponsesWrapper`、`ClaudeSDKWrapper` 会产生 trace 记录；其他 `BaseAPI` 子类的 `trace_capabilities()` 返回空集合，不产生 trace 记录。
+- **SDK 内部重试不逐次记录。** SDK wrapper 内部重试的中间失败不可见，只记录最终结果，且 `latency_s` 包含内部重试/退避时间。
+- **能力探测细节。** 探测仅在追踪开启且 wrapper 为流式时于启动阶段执行一次，通过 wrapper 自身的 `generate_inner()` 发出一次真实的最小请求。如果探测失败或返回非成功状态（例如鉴权失败或其他参数错误），该模型不会添加 `stream_options`。
 - **不计算费用**，也不估算服务端没有返回的 token。
-- **覆盖范围。** `OpenAIWrapper`、`OpenAISDKWrapper`/`LMDeployAPI`、`OpenAIResponsesWrapper`、`ClaudeSDKWrapper` 有回归测试覆盖。其他 provider 能记录耗时和状态码；当 `BaseAPI.extract_trace_data()` 能识别其响应时，也会填写相应 trace 元数据。
 
 ## 8. 实现位置
 
 | 位置 | 作用 |
 |---|---|
-| `vlmeval/api/telemetry.py` | 开关、线程本地上下文与收集器、`CallRecord`、usage 归一化、SDK hooks、`streaming_post`、`TraceWriter`、`summarize`、`reuse_traces` |
-| `vlmeval/api/base.py` | `_generate_attempt()` 在追踪开启时用 `telemetry.call()` 包住 `generate_inner()`；共享 `extract_trace_data()` |
-| `vlmeval/api/gpt.py`、`openai_sdk.py` | 改用 `streaming_post()` 发请求；流式时从 chunk 中保存 usage |
-| `vlmeval/api/openai_responses.py`、`claude_sdk.py` | 为 httpx client 挂上 SDK hooks |
+| `vlmeval/api/telemetry.py` | 开关、线程本地上下文与收集器、`call_scope`、`CallRecord`（schema v2）、usage 归一化、能力缓存（`model_capabilities` / `probe_capabilities`）、推送接口（`observe`、`mark_body_done`、`observe_exception`）、`streaming_post`、`TraceWriter`、`summarize`、`reuse_traces` |
+| `vlmeval/api/base.py` | `trace_capabilities()` 默认返回空集合；`_generate_attempt()` 仅在追踪开启且能力集合非空时用 `telemetry.call()` 包住 `generate_inner()`；`generate()`/`chat()` 打开 `telemetry.call_scope()` |
+| `vlmeval/api/gpt.py`、`openai_sdk.py` | 通过 `telemetry.observe()` 推送 usage/finish reason/错误 payload；标记 `body_done`；流式时 `trace_capabilities()` 通过一次 `generate_inner()` 调用探测 `stream_options` |
+| `vlmeval/api/openai_responses.py`、`claude_sdk.py` | 从已解析的响应和异常通过 `telemetry.observe()` / `observe_exception()` 推送元数据；`trace_capabilities()` 返回 `{'usage'}`；不挂 SDK HTTP hook |
 | `vlmeval/inference_api.py` | 每个数据集一个 `TraceWriter`；每个样本推理时设置 `index`/`dataset`/`collect` 上下文，结束后把该线程收集到的记录追加写入；数据集完成后调用 `summarize()` |
 | `vlmeval/smp/file.py` | 续跑时复制旧 trace；`fetch_aux_files()` 排除 trace 文件 |
-| `run.py` | `--trace-usage` 参数；本地模式下关闭追踪；多轮数据集检查 |
+| `run.py` | `--trace-usage` 参数；本地模式和 `--mode eval` 下关闭追踪；追踪开启时在构造模型后探测一次能力；多轮数据集检查 |
 
-数据流：`inference_call()` 设置上下文（`collect=True`）→ `model.generate()` → `_generate_attempt()` → `telemetry.call()` 计时并调用 `generate_inner()` → `_finish_request()` 生成 `CallRecord` 放入线程本地收集器 → 样本结束时 `drain()` 并由 `TraceWriter` 加锁追加到 jsonl → 数据集完成后 `summarize()` 重建汇总。`telemetry.active()` 要求上下文中有 `collect`，judge 调用不在该上下文中，因此不会被追踪。
+数据流：`inference_call()` 设置上下文（`collect=True`）→ `model.generate()`（打开 `call_scope`）→ `_generate_attempt()` 检查 `trace_capabilities()` 并调用 `telemetry.call()` → `generate_inner()` 执行并通过 `telemetry.observe()` / `mark_body_done()` / `observe_exception()` 推送解析好的元数据 → `_finish_request()` 在本地收集器中收尾 `CallRecord` → 样本结束时 `drain()` 并由 `TraceWriter` 加锁追加到 jsonl → 数据集完成后 `summarize()` 重建汇总。`telemetry.active()` 要求上下文中有 `collect`，judge 调用不在该上下文中，因此不会被追踪。
