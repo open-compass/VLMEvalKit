@@ -178,7 +178,22 @@ PRED_FORMAT=tsv python run.py --api-mode --trace-usage \
 | `ClaudeSDKWrapper` | Anthropic SDK | 解析后的 message 响应（`usage`、`stop_reason`、request id）通过 `telemetry.observe()` 推送 | `{'usage'}`（不探测） |
 | 其他 `BaseAPI` 子类 | — | 不追踪：`BaseAPI.trace_capabilities()` 返回空集合 | `frozenset()` |
 
-**追踪能力与能力探测。** 各 wrapper 通过 `trace_capabilities()` 声明支持的追踪能力。`BaseAPI` 默认返回空集合，表示该模型不产生 trace 记录。追踪开启时，`run.py` 在构造模型之后调用一次 `telemetry.probe_capabilities(model_builder())`，结果按 `(wrapper 类, api_base, model)` 在本次运行内缓存。`OpenAIWrapper` / `OpenAISDKWrapper` 仅在 `self.stream` 为真时探测：用最小 ping 请求调用自身的 `generate_inner()` 一次，参数为 `max_tokens=1`、`stream=True`、`stream_options={"include_usage": True}`。因为复用了 wrapper 的真实请求构造逻辑，模型专属的参数规则（例如 o 系列/gpt-5 使用 `max_completion_tokens` 并移除 `temperature`、gemini 特例、adapter 的 payload 处理）对探测同样生效。`ret_code == 0` 表示端点接受 `stream_options`，能力集合加入该能力。非流式模型跳过探测。探测请求不会写入 trace 或汇总，但它是一次真实 API 请求（一次很小的流式请求），可能产生费用。
+**追踪能力标记。** `trace_capabilities()` 返回一个由字符串组成的 `frozenset`，目前有两个标记：
+
+| 标记 | 含义 | 控制的行为 |
+|---|---|---|
+| `usage` | 该 wrapper 实现了追踪元数据推送（`telemetry.observe()`），因此这个模型可以被追踪。它**不表示“仅非流式可用”**：`OpenAIWrapper` / `OpenAISDKWrapper` 在流式和非流式模型上都会返回它，SDK wrapper 在流式和非流式路径上也都会返回它。 | 是否让 `BaseAPI._generate_attempt()` 用 `telemetry.call()` 包住 `generate_inner()`。判断条件是“能力集合非空”；`usage` 是所有支持追踪的 wrapper 都会带上的标记。 |
+| `stream_options` | 启动探测确认端点接受 `stream_options={"include_usage": true}`。它**不表示“流式可以工作”**：不带它流式请求同样可以正常执行，只是服务端可能不在最后一个 SSE chunk 返回 usage。 | `telemetry.streaming_post()` 只在能力集合包含该标记时，给流式 Chat Completions 请求添加 `stream_options={"include_usage": true}`。对非流式请求没有影响。 |
+
+两个标记互相独立，可能的组合为：
+
+| 能力集合 | 行为 |
+|---|---|
+| `frozenset()` | 不可追踪。启动探测发现为空集合后，`run.py` 打印 warning 并在本次运行中关闭 tracing，不再创建 trace writer 和汇总。 |
+| `{'usage'}` | 开启追踪。流式请求不会添加 `stream_options`（可能是非流式模型、Claude/Responses 不使用该参数，或 OpenAI 流式探测未通过）。wrapper 仍会记录请求、`finish_reason` 以及服务端返回的任何 usage。 |
+| `{'usage', 'stream_options'}` | 开启追踪；流式 Chat Completions 请求会添加 `stream_options={"include_usage": true}`，让服务端在最后一个 chunk 返回 usage。 |
+
+**能力探测。** 各 wrapper 通过 `trace_capabilities()` 声明支持的追踪能力，`BaseAPI` 默认返回空集合。追踪开启时，`run.py` 会在创建 pipeline 之前调用一次 `telemetry.probe_capabilities(model_builder())`，结果按 `(wrapper 类, api_base, model)` 在本次运行内缓存。如果返回的是空集合，`run.py` 会打印 warning 并在本次运行中关闭 tracing。`OpenAIWrapper` / `OpenAISDKWrapper` 仅在 `self.stream` 为真时探测：用最小 ping 请求调用自身的 `generate_inner()` 一次，参数为 `max_tokens=1`、`stream=True`、`stream_options={"include_usage": True}`。因为复用了 wrapper 的真实请求构造逻辑，模型专属的参数规则（例如 o 系列/gpt-5 使用 `max_completion_tokens` 并移除 `temperature`、gemini 特例、adapter 的 payload 处理）对探测同样生效。`ret_code == 0` 表示端点接受 `stream_options`，能力集合加入该能力；否则只保留 `usage`。非流式模型跳过探测。探测请求不会写入 trace 或汇总，但它是一次真实 API 请求（一次很小的流式请求），可能产生费用。
 
 **流式请求的 `stream_options`。** 只有当前模型的能力集合包含 `stream_options`、payload 为流式且调用方没有设置 `stream_options` 时，`telemetry.streaming_post()` 才会加上 `stream_options={"include_usage": true}`。运行时没有重试或回退；如果网关拒绝该参数，响应按普通请求错误处理。追踪关闭时不添加该参数。
 

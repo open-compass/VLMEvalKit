@@ -1163,9 +1163,14 @@ def run_api_mode(args):
 
     if telemetry.enabled:
         try:
-            telemetry.probe_capabilities(model_builder())
+            capabilities = telemetry.probe_capabilities(model_builder())
         except Exception as probe_err:
+            capabilities = None
             logger.warning(f'Trace capability probe skipped: {probe_err}')
+        if capabilities is not None and not capabilities:
+            logger.warning(
+                f'Model {model_name} does not support usage tracing; tracing is disabled for this run.')
+            telemetry.disable()
 
     upsert_run_status(
         pred_root,
