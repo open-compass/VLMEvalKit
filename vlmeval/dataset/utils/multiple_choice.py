@@ -396,14 +396,16 @@ def extract_answer_from_item(model, item, dataset_name=None):
             if ret:
                 return dict(opt=ret, log=ans)
             else:
-                logger.warning(
-                    f'Failed to in infer: prediction is {ans}, choice labels are {set(choices)}'
-                    f', Answer is {item["answer"]}' if "answer" in item else ""
-                )
+                msg = f'Failed to in infer: prediction is {ans}, choice labels are {set(choices)}'
+                if "answer" in item:
+                    msg += f', Answer is {item["answer"]}'
+                logger.warning(msg)
         retry -= 1
 
         if retry == 0:
-            options = list(choices) + ['Z'] if 'Z' not in choices else []
+            options = list(choices)
+            if 'Z' not in choices:
+                options += ['Z']
             return dict(opt=rd.choice(options), log='Failed to predict, thus randomly generate one. ')
 
 
