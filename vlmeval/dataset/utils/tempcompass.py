@@ -246,6 +246,6 @@ def get_dimension_rating(score_file):
         dict_key = item['dim'] + '. ' + item['task_type']
         if dict_key not in result_dict:
             result_dict[dict_key] = [0, 0]
-        result_dict[dict_key][0] += int(item['score'])
+        result_dict[dict_key][0] += int(item['score'] == 1)
         result_dict[dict_key][1] += 1
     return result_dict
