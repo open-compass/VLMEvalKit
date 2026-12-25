@@ -1924,10 +1924,11 @@ class MME_CoT(ImageBaseDataset):
 
         prompt = line['question']
 
+        # The TSV fills unused options with "nan" or "None", which `load` keeps as text.
         options = {
             cand: line[cand]
             for cand in string.ascii_uppercase
-            if cand in line and not pd.isna(line[cand])
+            if cand in line and not pd.isna(line[cand]) and line[cand] not in ('nan', 'None')
         }
         prompt = prompt + '\n' + '\n'.join(
             [f'{key}. {item}' for key, item in options.items()])
