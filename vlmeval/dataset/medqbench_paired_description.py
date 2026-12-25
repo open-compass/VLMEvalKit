@@ -11,7 +11,7 @@ import time
 import pandas as pd
 from huggingface_hub import snapshot_download
 
-from vlmeval.smp import dump, get_cache_path, load
+from vlmeval.smp import dump, get_cache_path, get_intermediate_file_path, load
 from .image_base import ImageBaseDataset
 from .medqbench_caption import PROMPT_TEMPLATES
 
@@ -431,7 +431,7 @@ class MedqbenchPairedDescriptionDataset(ImageBaseDataset):
         result = metric_avgs
 
         # Save detailed scores
-        score_file = eval_file.replace('.xlsx', '_score.json')
+        score_file = get_intermediate_file_path(eval_file, '_score', 'json')
         dump(result, score_file)
 
         # Print overall results

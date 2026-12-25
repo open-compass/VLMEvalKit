@@ -883,9 +883,9 @@ class HiPhODataset(ImageBaseDataset):
 
     def _save_results(self, eval_file, results, detailed_results, data):
         """Save evaluation results"""
-        score_file = eval_file.replace('.xlsx', '_score.json')
-        detailed_file = eval_file.replace('.xlsx', '_detailed_results.json')
-        detailed_xlsx_file = eval_file.replace('.xlsx', '_detailed.xlsx')
+        score_file = get_intermediate_file_path(eval_file, '_score', 'json')
+        detailed_file = get_intermediate_file_path(eval_file, '_detailed_results', 'json')
+        detailed_xlsx_file = get_intermediate_file_path(eval_file, '_detailed', 'xlsx')
 
         dump(results, score_file)
         dump(detailed_results, detailed_file)
