@@ -30,6 +30,10 @@ def _stub_vlmeval(monkeypatch):
     monkeypatch.setitem(sys.modules, 'vlmeval.smp', smp)
     vlmeval.smp = smp
 
+    api = types.ModuleType('vlmeval.api')
+    api.__path__ = ['vlmeval/api']
+    monkeypatch.setitem(sys.modules, 'vlmeval.api', api)
+
     base_spec = importlib.util.spec_from_file_location(
         'vlmeval.api.base',
         'vlmeval/api/base.py',
@@ -175,7 +179,7 @@ class TestPrepareMessages:
         LiteLLMAPI = _load_litellm_api()
         p = LiteLLMAPI(model='gpt-4o', system_prompt='Be concise.', retry=1)
         inputs = [{'type': 'text', 'value': 'Hello'}]
-        msgs = p._prepare_messages(inputs)
+        msgs = p._prepare_messages(inputs, system_prompt='Be concise.')
         assert len(msgs) == 2
         assert msgs[0]['role'] == 'system'
         assert msgs[0]['content'] == 'Be concise.'

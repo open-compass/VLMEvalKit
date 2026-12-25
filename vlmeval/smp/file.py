@@ -866,6 +866,7 @@ def fetch_aux_files(eval_file):
 
     dataset_name = osp.splitext(file_name)[0][len(model_name) + 1:]
     fs = ls(file_root, match=f'{model_name}_{dataset_name}', mode='file')
+    fs = [f for f in fs if not f.endswith(('_trace.jsonl', '_usage_summary.json'))]
     return _filter_shadow_dataset_files(fs, model_name, dataset_name)
 
 
@@ -943,6 +944,10 @@ def prepare_reuse_files(
         return context
 
     context['source_eval_id'] = osp.basename(source['run_dir'])
+
+    if os.environ.get('VLME_TRACE_USAGE') == '1':
+        from vlmeval.api import telemetry
+        telemetry.reuse_traces(source['run_dir'], work_dir, model_name, dataset_name)
 
     src_prediction_file = source['prediction_file']
     if src_prediction_file is not None and copy_prediction_file(src_prediction_file, result_file):

@@ -12,6 +12,7 @@ from PIL import Image
 from vlmeval.smp import (encode_image_to_base64, get_logger, normalize_audio, parse_file,
                          resolve_media_source)
 from vlmeval.smp.audio import AudioDownloadError
+from . import telemetry
 from .base import BaseAPI
 from .openai_sdk import _apply_response_charset
 
@@ -50,11 +51,17 @@ def _collect_streaming_content(response, verbose=False):
             if verbose:
                 logger.warning(f'Invalid streaming chunk: {data[:120]}')
             continue
+        if isinstance(chunk.get('usage'), dict):
+            telemetry.observe(usage_raw=chunk['usage'])
+        choices = chunk.get('choices') or []
+        if choices and choices[0].get('finish_reason'):
+            telemetry.observe(finish_reason=choices[0]['finish_reason'])
         part = _parse_stream_chunk(chunk)
         if part:
             answer_parts.append(part)
             chunk_count += 1
     answer = ''.join(answer_parts).strip()
+    telemetry.mark_body_done()
     if verbose:
         logger.info(
             f'Streaming finished: chunks={chunk_count}, chars={len(answer)}'
@@ -228,6 +235,36 @@ class OpenAIWrapper(BaseAPI):
 
         logger.info(f'Using API Base: {self.api_base}')
 
+    def _request_headers(self):
+        # Will send request if use Azure, dk how to use openai client for it
+        if self.use_azure:
+            headers = {'Content-Type': 'application/json', 'api-key': self.key}
+        elif 'internvl2-pro' in self.model:
+            headers = {'Content-Type': 'application/json', 'Authorization': self.key}
+        else:
+            headers = {'Content-Type': 'application/json', 'Authorization': f'Bearer {self.key}'}
+        if hasattr(self, 'baidu_appid'):
+            headers['appid'] = self.baidu_appid
+        return headers
+
+    def trace_capabilities(self):
+        caps = {telemetry.CAPABILITY_USAGE}
+        if not self.stream:
+            return frozenset(caps)
+        try:
+            ret_code, _, _ = self.generate_inner(
+                [{'type': 'text', 'value': 'ping'}],
+                max_tokens=1,
+                stream=True,
+                stream_options={'include_usage': True},
+            )
+        except Exception:
+            logger.warning('Trace stream_options probe failed; stream_options will not be added')
+            return frozenset(caps)
+        if ret_code == 0:
+            caps.add(telemetry.CAPABILITY_STREAM_OPTIONS)
+        return frozenset(caps)
+
     # inputs can be a lvl-2 nested list: [content1, content2, content3, ...]
     # content can be a string or a list of image & text
     def prepare_itlist(self, inputs):
@@ -279,15 +316,7 @@ class OpenAIWrapper(BaseAPI):
         temperature = kwargs.pop('temperature', self.temperature)
         max_tokens = kwargs.pop('max_tokens', self.max_tokens)
 
-        # Will send request if use Azure, dk how to use openai client for it
-        if self.use_azure:
-            headers = {'Content-Type': 'application/json', 'api-key': self.key}
-        elif 'internvl2-pro' in self.model:
-            headers = {'Content-Type': 'application/json', 'Authorization': self.key}
-        else:
-            headers = {'Content-Type': 'application/json', 'Authorization': f'Bearer {self.key}'}
-        if hasattr(self, 'baidu_appid'):
-            headers['appid'] = self.baidu_appid
+        headers = self._request_headers()
 
         payload = dict(
             model=self.model,
@@ -320,10 +349,11 @@ class OpenAIWrapper(BaseAPI):
             proxies['https'] = os.getenv('https_proxy')
         proxies = proxies or None
 
-        response = requests.post(
+        response = telemetry.streaming_post(
+            requests.post,
             self.api_base,
+            payload,
             headers=headers,
-            data=json.dumps(payload),
             proxies=proxies,
             timeout=self.timeout * 1.1,
             stream=stream,
@@ -337,11 +367,30 @@ class OpenAIWrapper(BaseAPI):
                 answer = _collect_streaming_content(response, verbose=self.verbose)
             else:
                 resp_struct = json.loads(response.text)
-                answer = resp_struct['choices'][0]['message']['content'].strip()
+                choices = resp_struct.get('choices') or []
+                if choices and isinstance(choices[0], dict):
+                    message = choices[0].get('message') or {}
+                    answer = (message.get('content') or '').strip()
+                    telemetry.observe(finish_reason=choices[0].get('finish_reason'))
+                if isinstance(resp_struct.get('usage'), dict):
+                    telemetry.observe(usage_raw=resp_struct['usage'])
+                if ret_code != 0:
+                    telemetry.observe(error_payload=resp_struct)
+                telemetry.mark_body_done()
         except Exception as err:
             logger.error(f'{type(err)}: {err}')
             if self.verbose:
                 logger.error(response.text if hasattr(response, 'text') else response)
+            if ret_code != 0:
+                try:
+                    telemetry.observe(error_payload=json.loads(response.text))
+                except Exception:
+                    pass
+        if ret_code != 0 and stream:
+            try:
+                telemetry.observe(error_payload=json.loads(response.text))
+            except Exception:
+                pass
 
         return ret_code, answer, response
 
