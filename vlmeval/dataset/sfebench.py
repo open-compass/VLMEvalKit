@@ -12,9 +12,13 @@ from vlmeval.utils import track_progress_rich
 from .image_vqa import ImageVQADataset
 from .utils.judge_util import build_judge
 
+# Bump this whenever the judge prompt, score scale, or score parsing changes.
+# Cached judge results/checkpoints from another version must not be reused.
+JUDGE_SCORE_VERSION = 2
+
 EVAL_TEMPLATE = """
-You are a strict evaluator assessing answer correctness. You must score the model's prediction on a scale from 0 to 9.
-0 represents an entirely incorrect answer and 9 indicates a highly correct answer.
+You are a strict evaluator assessing answer correctness. You must score the model's prediction on a scale from 0 to 10.
+0 represents an entirely incorrect answer and 10 indicates a highly correct answer.
 
 # Input
 Question
@@ -38,7 +42,7 @@ close in content.
 - For questions requiring units, both value and unit must be correct
 
 # Scoring Guide
-Provide a single integer from 0 to 9 to reflect your judgment of the answer's correctness.
+Provide a single integer from 0 to 10 to reflect your judgment of the answer's correctness.
 # Strict Output format example
 4
 """
@@ -57,7 +61,7 @@ def report_score(df):
 
     for group in [None, 'category']:
         if group is None:
-            res['Overall'] = [np.mean(df[df['split'] == sp]['score']) / 9 * 100 for sp in res['split']]
+            res['Overall'] = [np.mean(df[df['split'] == sp]['score']) / 10 * 100 for sp in res['split']]
         elif group not in df:
             continue
         else:
@@ -65,12 +69,53 @@ def report_score(df):
             abilities.sort()
             for ab in abilities:
                 sub_df = df[df[group] == ab]
-                res[ab] = [np.mean(sub_df[sub_df['split'] == sp]['score']) / 9 * 100 for sp in res['split']]
+                res[ab] = [np.mean(sub_df[sub_df['split'] == sp]['score']) / 10 * 100 for sp in res['split']]
     return pd.DataFrame(res)
 
 
-def make_prompt(line):
+MCQ_PROMPT = (
+    "You are an expert in {discipline} and need to solve the following question. "
+    + "The question is a multiple-choice question. "
+    + "Answer with the option letter from the given choices."
+)
+
+EXACT_MATCH_PROMPT = (
+    "You are an expert in {discipline} and need to solve the following question. "
+    + "The question is an exact match question. Answer the question using a single word or phrase."
+)
+
+OPEN_QUESTION_PROMPT = (
+    "You are an expert in {discipline} and need to solve the following question. "
+    + "The question is an open-ended question. Answer the question using a phrase."
+)
+
+
+def format_question(line):
+    question_type = line['question_type']
+    field = line['category']
     question = line['question']
+
+    if question_type == 'exact_match':
+        prompt = EXACT_MATCH_PROMPT.format(discipline=field)
+        question = prompt + " " + question
+    elif question_type == 'mcq':
+        prompt = MCQ_PROMPT.format(discipline=field)
+        question = prompt + " " + question
+        if not pd.isna(line['A']):
+            question += '\nChoices are:\n'
+            for ch in string.ascii_uppercase[:15]:
+                if not pd.isna(line[ch]):
+                    question += f'{ch}. {line[ch]}\n'
+                else:
+                    break
+    elif question_type == 'open_ended':
+        prompt = OPEN_QUESTION_PROMPT.format(discipline=field)
+        question = prompt + " " + question
+    return question
+
+
+def make_prompt(line):
+    question = format_question(line)
     answer = line['answer']
     tmpl = EVAL_TEMPLATE
     prompt = tmpl.format(
@@ -84,31 +129,51 @@ def make_prompt(line):
 def SFE_auxeval(model, data):
     if isinstance(data, pd.DataFrame) and len(data) > 1:
         lt = len(data)
+        total_score = 0
+        judge_responses = []
         for i in range(lt):
-            total_score = 0
             item = data.iloc[i]
             prompt = make_prompt(item)
             retry = 3
+            output = ''
             for j in range(retry):
                 output = model.generate(prompt, temperature=0.5 * j)
-                if output.isdigit() and 0 <= int(output) <= 9:
+                if output.isdigit() and 0 <= int(output) <= 10:
                     total_score += int(output)
                     break
+            judge_responses.append(str(output))
         avg_score = total_score / lt
-        return dict(score=avg_score, log='Success to Judge')
+        return dict(
+            score=avg_score,
+            log='Success to Judge',
+            raw_output='\n'.join(judge_responses),
+            score_version=JUDGE_SCORE_VERSION,
+        )
     else:
         item = data.iloc[0] if isinstance(data, pd.DataFrame) else data
         prompt = make_prompt(item)
         retry = 3
+        output = ''
         for i in range(retry):
             output = model.generate(prompt, temperature=0.5 * i)
-            if output.isdigit() and 0 <= int(output) <= 9:
-                return dict(score=int(output), log='Success to Judge')
-        return dict(score=0, log='Fail to Judge')
+            if output.isdigit() and 0 <= int(output) <= 10:
+                return dict(
+                    score=int(output),
+                    log='Success to Judge',
+                    raw_output=str(output),
+                    score_version=JUDGE_SCORE_VERSION,
+                )
+        return dict(
+            score=0,
+            log='Fail to Judge',
+            raw_output=str(output),
+            score_version=JUDGE_SCORE_VERSION,
+        )
 
 
 class SFE(ImageVQADataset):
     DEFAULT_JUDGE_MODEL = 'gpt-4o-1120'
+    JUDGE_FAIL_MARKERS = ('Fail to Judge', )
 
     DATASET_URL = {
         'SFE': 'https://opencompass.openxlab.space/utils/VLMEval/SFE.tsv',
@@ -120,47 +185,18 @@ class SFE(ImageVQADataset):
         'SFE-zh': '3e0250b7f30da55bf8f7b95eace66d82'
     }
 
-    MCQ_PROMPT = (
-        "You are an expert in {discipline} and need to solve the following question. "
-        + "The question is a multiple-choice question. "
-        + "Answer with the option letter from the given choices."
-    )
+    MCQ_PROMPT = MCQ_PROMPT
 
-    EXACT_MATCH_PROMPT = (
-        "You are an expert in {discipline} and need to solve the following question. "
-        + "The question is an exact match question. Answer the question using a single word or phrase."
-    )
+    EXACT_MATCH_PROMPT = EXACT_MATCH_PROMPT
 
-    OPEN_QUESTION_PROMPT = (
-        "You are an expert in {discipline} and need to solve the following question. "
-        + "The question is an open-ended question. Answer the question using a phrase."
-    )
+    OPEN_QUESTION_PROMPT = OPEN_QUESTION_PROMPT
 
     def build_prompt(self, line):
         if isinstance(line, int):
             line = self.data.iloc[line]
         tgt_path = self.dump_image(line)
 
-        question_type = line['question_type']
-        field = line['category']
-        question = line['question']
-
-        if question_type == 'exact_match':
-            prompt = self.EXACT_MATCH_PROMPT.format(discipline=field)
-            question = prompt + " " + question
-        elif question_type == 'mcq':
-            prompt = self.MCQ_PROMPT.format(discipline=field)
-            question = prompt + " " + question
-            if not pd.isna(line['A']):
-                question += '\nChoices are:\n'
-                for ch in string.ascii_uppercase[:15]:
-                    if not pd.isna(line[ch]):
-                        question += f'{ch}. {line[ch]}\n'
-                    else:
-                        break
-        elif question_type == 'open_ended':
-            prompt = self.OPEN_QUESTION_PROMPT.format(discipline=field)
-            question = prompt + " " + question
+        question = format_question(line)
 
         prompt_segs = question.split('<image>')
         assert len(prompt_segs) == len(tgt_path) + 1
@@ -184,8 +220,28 @@ class SFE(ImageVQADataset):
         storage = get_intermediate_file_path(eval_file, '_judge')
         tmp_file = get_intermediate_file_path(eval_file, '_tmp', 'pkl')
         nproc = judge_kwargs.pop('nproc', 4)
-        if not osp.exists(storage):
-            ans_map = {} if not osp.exists(tmp_file) else load(tmp_file)
+
+        cached = None
+        if osp.exists(storage):
+            loaded = load(storage)
+            if (
+                isinstance(loaded, pd.DataFrame)
+                and 'score_version' in loaded.columns
+                and (loaded['score_version'] == JUDGE_SCORE_VERSION).all()
+            ):
+                cached = loaded
+        if cached is not None:
+            data = cached
+        else:
+            ans_map = {}
+            if osp.exists(tmp_file):
+                loaded_map = load(tmp_file)
+                if isinstance(loaded_map, dict):
+                    ans_map = {
+                        k: v for k, v in loaded_map.items()
+                        if isinstance(v, dict)
+                        and v.get('score_version') == JUDGE_SCORE_VERSION
+                    }
 
             model = judge_kwargs.pop('model', self.DEFAULT_JUDGE_MODEL)
             if model == 'exact_matching':
@@ -218,8 +274,10 @@ class SFE(ImageVQADataset):
 
             judge_results = [ans_map[x] for x in data['index']]
             data['score'] = [x['score'] for x in judge_results]
+            data['log'] = [x['log'] for x in judge_results]
+            data['raw_output'] = [x.get('raw_output', '') for x in judge_results]
+            data['score_version'] = JUDGE_SCORE_VERSION
             dump(data, storage)
-        data = load(storage)
         score = report_score(data)
 
         score_file = get_intermediate_file_path(eval_file, '_score', 'csv')
