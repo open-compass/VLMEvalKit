@@ -29,16 +29,17 @@ def template_match(pred, question_type):
 
     if len(pred.split()) >= 2:
         # Multi-word response - use regex patterns
+        # The word boundaries keep a letter of a longer word ("clearly", "red") from being read as an option
         patterns = [
             r'^(yes|no|\w)(,|\.|\;| |\n|\*)+',
             r'[\n\*\{]+(yes|no|\w)(,|\.|\;| |\n|\*|\})+',
-            r'(yes|no|\w) is the correct answer',
-            r'answer is[\:\;\*\n ]*(yes|no|\w)',
-            r'answer[\:\;\*\n ]*(yes|no|\w)',
-            r'choice is[\:\;\*\n ]*(yes|no|\w)',
-            r'choice[\:\;\*\n ]*(yes|no|\w)',
-            r'option is[\:\;\*\n ]*(yes|no|\w)',
-            r'Assistant[\:\;\*\n ]*(yes|no|\w)',
+            r'\b(yes|no|\w) is the correct answer',
+            r'answer is[\:\;\*\n ]*(yes|no|\w)\b',
+            r'answer[\:\;\*\n ]*(yes|no|\w)\b',
+            r'choice is[\:\;\*\n ]*(yes|no|\w)\b',
+            r'choice[\:\;\*\n ]*(yes|no|\w)\b',
+            r'option is[\:\;\*\n ]*(yes|no|\w)\b',
+            r'Assistant[\:\;\*\n ]*(yes|no|\w)\b',
         ]
         for pattern in patterns:
             match = re.search(pattern, pred, re.IGNORECASE)
