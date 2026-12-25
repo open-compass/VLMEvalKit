@@ -27,6 +27,7 @@ from .cmmmu import CMMMU
 from .creation import CreationMMBenchDataset
 from .da2k import DA2K
 from .design2code import Design2Code
+from .disastervqa import DisasterVQA
 from .docscope import DocScope
 from .dominobench import DominoBench
 from .dream import DREAM
@@ -93,6 +94,7 @@ from .memlens import MemLens
 from .miabench import MIABench
 from .mindcubebench import MindCubeBench
 from .mlvu import MLVU, MLVU_MCQ, MLVU_OpenEnded
+from .mmad import MMAD
 from .mmalignbench import MMAlignBench
 from .mmbench_video import MMBenchVideo
 from .mmesci import MMESCIDataset
@@ -109,6 +111,7 @@ from .mmrarebench import (MMRarebenchCrossmodal, MMRarebenchDiagnosis, MMRareben
 from .mmsafetybench import MMSafetyBenchDataset
 from .mmsibench import MMSIBench, MMSIVideoBench
 from .mmsu import MMSUDataset
+from .mmvet_v2 import MMVetV2
 from .moat import MOAT
 from .molrecbench_wild import MolRecBenchWildDataset
 from .moviechat1k import MovieChat1k
@@ -119,6 +122,7 @@ from .mvh_bench import MVHBench
 from .mvu_eval import MVUEval
 from .NPMM import NPMM
 from .oceanocr import OceanOCRBench
+from .ocr_meta_reasoning import OCRMetaReasoning
 from .olmOCRBench.olmocrbench import olmOCRBench
 from .OmniDocBench.omnidocbench import OmniDocBench
 from .omnimat import OmniMat
@@ -128,6 +132,7 @@ from .ost_bench import OSTDataset
 from .perceptionbench import PerceptionBench
 from .plotqa import PlotQA
 from .qbench_video import QBench_Video, QBench_Video_MCQ, QBench_Video_VQA
+from .reasonmap import ReasonMap
 from .reasonmap_plus import ReasonMap_Plus
 from .refadv import RefAdvDataset
 from .refcoco import RefCOCODataset
@@ -164,6 +169,7 @@ from .tamperbench import MVTamperBench
 from .tempcompass import TempCompass, TempCompass_Captioning, TempCompass_MCQ, TempCompass_YorN
 from .text_mcq import CustomTextMCQDataset, MedXpertQAText, TextMCQDataset
 from .timelens_bench import TimeLensBench
+from .tsrbench import TSRBench
 from .uni_svg import UniSVG
 from .utils import DEBUG_MESSAGE, build_judge, extract_answer_from_item, prefetch_answer
 from .v2pbench import V2PBench
@@ -181,6 +187,7 @@ from .videommev2 import VideoMMEv2
 from .videommmu import VideoMMMU
 from .videott import VideoTT
 from .viewspatialbench import ViewSpatialBench
+from .vikon import VIKON
 from .visfactor import VisFactor
 from .visualoverload import VisualOverload
 from .vl_rewardbench import VLRewardBench
@@ -323,8 +330,9 @@ IMAGE_DATASET = [
     VisualOverload,
     ImageCaptionDataset, ImageYORNDataset, ImageMCQDataset, ImageVQADataset,
     MathVision, LENS, MMMUDataset, OCRBench, MathVista, LLaVABench, LLaVABench_KO, VGRPBench, MMVet,  # noqa: E501
+    MMVetV2,
     MTVQADataset, TableVQABench, MMLongBench, MemLens, MMLongBenchDoc, VCRDataset, MMDUDataset,
-    DUDE, DocScope, DominoBench,
+    DUDE, DocScope, DominoBench, DisasterVQA, MMAD, TSRBench,
     LongDocURL, GDPPDF,
     GDPPDFAA, GDPPDFForAC,
     SlideVQA, MUIRDataset, CCOCRDataset, GMAIMMBenchDataset, MMERealWorld,
@@ -343,7 +351,7 @@ IMAGE_DATASET = [
     OmniEarthMCQBench, VisFactor, OSTDataset, OCRBench_v2, TreeBench, CVQA, M4Bench,
     AyaVisionBench, TopViewRS, VLMBias, MMHELIX, MedqbenchMCQDataset, MathCanvas, MMReason,
     MedqbenchPairedDescriptionDataset, MedqbenchCaptionDataset, MedQDEGBenchDataset,
-    ChartMuseum, ChartQAPro, ReasonMap_Plus,
+    ChartMuseum, ChartQAPro, ReasonMap, ReasonMap_Plus,
     olmOCRBench, OceanOCRBench, MATBench, VLRMBench, RefCOCODataset, RefSpatialDataset,
     RefAdvDataset,
     ERQADataset, SimpleVQA, HiPhODataset, MaCBench, WikiVQABench,
@@ -357,7 +365,7 @@ IMAGE_DATASET = [
     WildprobeDataset,
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
-    VIALS,
+    VIALS, OCRMetaReasoning,
 ]
 
 # add by EASI team
@@ -379,7 +387,7 @@ VIDEO_DATASET = [
     EgoExoBench_MCQ, DREAM, VideoTT, VideoMMMU, MVUEval, OMTGBench, V2PBench, AVSpeakerBench,
     VideoMMEv2, ReVSI, SISBench, VideoEvalPro_MCQ, VideoEvalPro_OpenEnded, VRBenchDataset,
     FavorBench,
-    TimeLensBench, VideoOdysseyV, VUETR, ETBench
+    TimeLensBench, VideoOdysseyV, VUETR, ETBench, VIKON,
 ]
 
 # add by EASI team
