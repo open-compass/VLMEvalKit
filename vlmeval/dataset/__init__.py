@@ -124,6 +124,7 @@ from .NPMM import NPMM
 from .oceanocr import OceanOCRBench
 from .ocr_meta_reasoning import OCRMetaReasoning
 from .olmOCRBench.olmocrbench import olmOCRBench
+from .omnibench import OmniBenchDataset
 from .OmniDocBench.omnidocbench import OmniDocBench
 from .omnimat import OmniMat
 from .omnispatialbench import OmniSpatialBench
@@ -395,7 +396,7 @@ VIDEO_DATASET += [
     SiteBenchVideo, VsiBench, VsiSuperRecall, VsiSuperCount, MMSIVideoBench, STIBench, DSRBench
 ]  # noqa: E501
 
-AUDIO_DATASET = [MMSUDataset]
+AUDIO_DATASET = [MMSUDataset, OmniBenchDataset]
 
 TEXT_DATASET = [
     TextMCQDataset, SGI_Bench_Wet_Experiment, SGI_Bench_Dry_Experiment,
