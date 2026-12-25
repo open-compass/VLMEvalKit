@@ -386,9 +386,13 @@ def MMLongBench_judge_failed(result):
 def get_f1(data):
     gt_pos_data = data[data.apply(lambda k: k['answer'] != 'Not answerable', axis=1)]
     pred_pos_data = data[data.apply(lambda k: k['pred'] != 'Not answerable', axis=1)]
-    recall = sum(gt_pos_data['score'].tolist()) / len(gt_pos_data)
-    precision = sum(pred_pos_data['score'].tolist()) / len(pred_pos_data)
-    return 2 * recall * precision / (recall + precision)
+    try:
+        recall = sum(gt_pos_data['score'].tolist()) / len(gt_pos_data)
+        precision = sum(gt_pos_data['score'].tolist()) / len(pred_pos_data)
+        f1 = 2 * recall * precision / (recall + precision) if (recall + precision) > 0.0 else 0.0
+    except ZeroDivisionError:
+        f1 = 0.0
+    return f1
 
 
 def MMLongBench_acc(result_file):
