@@ -94,7 +94,7 @@ def _count_markers_in_obj(obj: Any, markers: tuple[str, ...]) -> int:
                 for tag in ('judge', 'log', 'res', 'rating', 'comment', 'response'))
         ]
         if not candidate_cols:
-            candidate_cols = [col for col in obj.columns if obj[col].dtype == object]
+            candidate_cols = [col for col in obj.columns if not pd.api.types.is_numeric_dtype(obj[col])]
 
         return sum(
             any(marker in str(value) for marker in markers)
