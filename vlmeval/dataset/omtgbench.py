@@ -7,7 +7,7 @@ import numpy as np
 from huggingface_hub import snapshot_download
 from scipy.optimize import linear_sum_assignment
 
-from ..smp import LMUDataRoot, dump, get_cache_path, load
+from ..smp import LMUDataRoot, dump, get_cache_path, get_intermediate_file_path, load
 from .video_base import VideoBaseDataset
 
 
@@ -272,6 +272,6 @@ class OMTGBench(VideoBaseDataset):
             results[k] = np.mean(v) * 100  # to percentage
         print(f"Evaluation Results for {self.dataset_name}:")
         print(results)
-        score_file = eval_file.replace(".xlsx", "_score.json")
+        score_file = get_intermediate_file_path(eval_file, "_score", "json")
         dump(results, score_file)
         return results
