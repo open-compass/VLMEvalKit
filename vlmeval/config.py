@@ -507,6 +507,17 @@ api_models = {
         max_tokens=2048,
         retry=10,
     ),
+    "MiniMax-M4": partial(
+        api.MiniMaxAPI,
+        model="MiniMax-M4",
+        temperature=0.01,
+        max_tokens=16384,
+        timeout=600,
+        retry=3,
+        video_llm=True,
+        fps=1,
+        video_detail="default",
+    ),
     # LiteLLM — unified gateway to 100+ providers (pip install litellm)
     # Use any litellm model string. Set provider-specific env vars for auth.
     # Docs: https://docs.litellm.ai/docs/providers
