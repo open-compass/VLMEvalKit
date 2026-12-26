@@ -1,4 +1,6 @@
 from collections import defaultdict
+from decimal import Decimal, InvalidOperation
+from numbers import Real
 
 import pandas as pd
 
@@ -74,6 +76,27 @@ def list_to_dict(lst):
     return {chr(65 + i): val for i, val in enumerate(lst)}
 
 
+def _integer_value(value):
+    # XLSX can return either text or a number. Parsing text through float can
+    # round a non-integer like "1.0000000000000001" to an integer.
+    if isinstance(value, str):
+        if '_' in value:
+            return None
+        try:
+            value = Decimal(value)
+        except InvalidOperation:
+            return None
+    if isinstance(value, Decimal):
+        return value if value.is_finite() and value == value.to_integral_value() else None
+    if isinstance(value, Real) and not isinstance(value, bool):
+        try:
+            integer = int(value)
+        except (ValueError, OverflowError):
+            return None
+        return integer if value == integer else None
+    return None
+
+
 def post_check(line, prefetch=False):
     res = None
     ans = line['answer']
@@ -87,8 +110,10 @@ def post_check(line, prefetch=False):
                 return res
         else:
             if line['answer_type'] == 'integer':
-                res = int(response)
-                ans = int(line['answer'])
+                res = _integer_value(response)
+                if res is None or res != _integer_value(ans):
+                    return False
+                return int(res) if prefetch else True
             elif line['answer_type'] == 'float':
                 res = float(response)
                 ans = float(line['answer'])
