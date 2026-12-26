@@ -308,9 +308,16 @@ def relaxed_correctness_chartqapro(
     return sum(scores) / len(scores) if scores else 0.0
 
 
+def _strip_periods(text: str) -> str:
+    candidate = text.strip().rstrip(".")
+    if candidate.startswith(".") and to_float(candidate) is not None:
+        return candidate
+    return text.strip(".").strip("\n")
+
+
 def evaluate_predictions_chartqapro(predictions, pred_key='prediction'):
-    gts = [x['Answer'][-1].strip(".").strip("\n") for x in predictions]
-    preds = [str(x[pred_key]).strip(".").strip("\n") for x in predictions]
+    gts = [_strip_periods(x['Answer'][-1]) for x in predictions]
+    preds = [_strip_periods(str(x[pred_key])) for x in predictions]
     splits = [x['Question Type'] for x in predictions]
     year_flags = [x['Year'] for x in predictions]
     # Calculate accuracy by splits
