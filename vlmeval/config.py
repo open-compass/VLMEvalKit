@@ -2681,7 +2681,11 @@ nanovlm_series = {
     "nanoVLM-230M-8k": partial(vlm.NanoVLM, model_path="lusxvr/nanoVLM-230M-8k"),
 }
 
-model_groups.append(nanovlm_series)
+pocket_vl_series = {
+    "MNN-Pocket-0.3B-VL": partial(vlm.PocketVL, model_path="Hippo0x0/MNN-Pocket-0.3B-VL"),
+}
+
+model_groups.extend([nanovlm_series, pocket_vl_series])
 
 for grp in model_groups:
     supported_VLM.update(grp)
