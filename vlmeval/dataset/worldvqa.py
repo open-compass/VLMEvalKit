@@ -396,7 +396,7 @@ class WorldVQA(ImageBaseDataset):
             processed_results = file.load(temp_result_file)
 
         indices = [i for i in range(len(data)) if i not in processed_results]
-        tups = [(judge_model, data.iloc[i]) for i in range(len(data))]
+        tups = [(judge_model, data.iloc[i]) for i in indices]
 
         nproc = judge_kwargs.pop("nproc", 4)
         if len(indices):
