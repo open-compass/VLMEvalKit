@@ -491,6 +491,10 @@ class VideoMMEv2(VideoBaseDataset):
                 ans = data.loc[data['index'] == idx, 'answer'].values[0]
                 pred = str(data.loc[data['index'] == idx, 'prediction'].values[0])
 
+                if pred.lstrip().startswith(FAIL_MSG):
+                    data.loc[data['index'] == idx, 'score'] = 0
+                    continue
+
                 if extract_characters_regex_v2(pred) == '':
                     extract_pred = extract_option(
                         model,
