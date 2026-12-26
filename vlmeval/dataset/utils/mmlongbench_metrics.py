@@ -12,8 +12,8 @@ from collections import Counter
 from math import isclose
 
 import torch
+from Levenshtein import distance as levenshtein_distance
 from rouge_score import rouge_scorer
-from tqdm import tqdm
 
 from .mmlongbench_judge_prompt import (CURRENT_CASE_PROMPT, CURRENT_LIST_CASE_PROMPT,
                                        DOC_QA_JUDGE_PROMPT, DOC_QA_LIST_F1_JUDGE_PROMPT)
@@ -482,22 +482,6 @@ def eval_docqa_list_score_with_llm_judge(gt, pred, extra_info):
         score = 0.0
 
     return {"final_score": score, "judge_result": judge_result}
-
-
-def levenshtein_distance(s1, s2):
-    if len(s1) > len(s2):
-        s1, s2 = s2, s1
-
-    distances = range(len(s1) + 1)
-    for i2, c2 in tqdm(enumerate(s2), desc="iterating s2"):
-        distances_ = [i2 + 1]
-        for i1, c1 in enumerate(s1):
-            if c1 == c2:
-                distances_.append(distances[i1])
-            else:
-                distances_.append(1 + min((distances[i1], distances[i1 + 1], distances_[-1])))
-        distances = distances_
-    return distances[-1]
 
 
 def anls_compute(prediction, groundtruth, threshold=-1):
