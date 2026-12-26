@@ -155,11 +155,11 @@ class STIBench(VideoBaseDataset):
 
         flag = np.all([os.path.exists(p) for p in frame_paths])
 
-        if not flag:
+        if not flag and not video_llm:
             images = [vid[i].asnumpy() for i in indices]
             images = [Image.fromarray(arr) for arr in images]
             for im, pth in zip(images, frame_paths):
-                if not os.path.exists(pth) and not video_llm:
+                if not os.path.exists(pth):
                     im.save(pth)
 
         video_info = {
