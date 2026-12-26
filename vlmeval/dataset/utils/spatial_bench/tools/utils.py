@@ -305,7 +305,7 @@ class Point2DParser:
             'Use parse(..., output="pixel") for pixel coords (default), or\n'
             'parse(..., output="norm") for [0, 1] normalized coords.\n'
         )
-        cls.logger.info(msg)
+        logger.info(msg)
         cls._has_logged_hint = True
 
     @classmethod
