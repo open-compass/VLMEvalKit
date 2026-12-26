@@ -147,7 +147,7 @@ class GSM8KVDataset(ImageBaseDataset):
 
     def evaluate(self, eval_file, **judge_kwargs):
 
-        data = load(eval_file)
+        data = pd.DataFrame(load(eval_file))
         assert 'answer' in data and 'prediction' in data, \
             'Missing required columns in eval file'
 
