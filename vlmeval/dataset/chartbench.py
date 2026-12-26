@@ -1,7 +1,7 @@
 import copy
 import os
 import re
-from typing import Optional
+from decimal import Decimal, InvalidOperation, Overflow
 
 import pandas as pd
 
@@ -42,37 +42,25 @@ metric_anno = {
 
 
 def relaxed_correctness(target: str, prediction: str, max_relative_change: float = 0.05) -> bool:
-    def _prediction_to_float(text: str) -> Optional[float]:
-        try:
-            if text.endswith('%'):
-                return float(text.rstrip('%'))
-            else:
-                return float(text)
-        except ValueError:
-            return None
+    def numeric_values(text, other):
+        value = Decimal(text.rstrip('%'))
+        if not value.is_finite():
+            return ()
+        # Only a bare number can represent either percentage points or a fraction.
+        if text.endswith('%') and not other.endswith('%'):
+            return (value, value / 100)
+        return (value,)
 
-    def _target_to_float(text: str):
-        try:
-            if text.endswith('%'):
-                return [float(text.rstrip('%')), float(text.rstrip('%')) / 100.0]
-            else:
-                return [float(text)]
-        except ValueError:
-            return None
-
-    prediction_float = _prediction_to_float(prediction)
-    target_float = _target_to_float(target)
-    if prediction_float is not None and target_float is not None:
-        flag = False
-        for t in target_float:
-            if t == 0:
-                relative_change = prediction_float
-            else:
-                relative_change = abs(prediction_float - t) / abs(t)
-            flag = flag or relative_change <= max_relative_change
-        return flag
-    else:
+    try:
+        targets = numeric_values(target, prediction)
+        predictions = numeric_values(prediction, target)
+        # Compare in decimal so 1.9 is inside the inclusive 5% interval around 2.0.
+        tolerance = Decimal(str(max_relative_change))
+        return any(abs(p - t) <= abs(t) * tolerance for t in targets for p in predictions)
+    except InvalidOperation:
         return prediction.lower() == target.lower()
+    except Overflow:
+        return False
 
 
 def fuzzy_match(sentence):
@@ -275,7 +263,7 @@ class ChartBench(ImageBaseDataset):
 
                 nqa = False
                 for ann in ans_list:
-                    if relaxed_correctness(pred.strip().strip('<\uff5cend\u2581of\u2581sentence\uff5c>'), str(ann)):
+                    if relaxed_correctness(str(ann), pred.strip().strip('<\uff5cend\u2581of\u2581sentence\uff5c>')):
                         nqa = True
                         break
 
