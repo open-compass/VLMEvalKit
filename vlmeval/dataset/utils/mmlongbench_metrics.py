@@ -449,11 +449,17 @@ def eval_docqa_score_with_llm_judge(gt, pred, extra_info):
 
     judge_result = parse_judge_output(response)
 
-    if judge_result["score"] is not None:
-        score = judge_result["score"]
-    elif judge_result["json_data"] is not None and "answer_score" in judge_result["json_data"]:
-        score = judge_result["json_data"]["answer_score"]
-    else:
+    score = judge_result["score"]
+    if score is None:
+        score = judge_result["json_data"].get("answer_score", 0.0)
+
+    # The non-list DocumentQA rubric only allows zero or one point.
+    if isinstance(score, str):
+        try:
+            score = float(score)
+        except ValueError:
+            score = None
+    if isinstance(score, bool) or score not in (0, 1):
         score = 0.0
 
     return {"final_score": score, "judge_result": judge_result}
