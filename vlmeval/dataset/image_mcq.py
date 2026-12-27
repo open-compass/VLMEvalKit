@@ -629,6 +629,10 @@ class MMMUProDataset(MMMUDataset):
             return msgs
 
     def cot_postproc(self, response):
+        display = re.search(r"^[ \t]*\\\[\s*\\text\{\s*Answer:\s*([A-Z])\s*\}\s*\\\]\s*\Z", response, re.MULTILINE)
+        if display:
+            return display.group(1)
+
         lines = response.strip().split('\n')
         lines = [x.strip() for x in lines]
         cands = [x for x in lines if x.startswith('Answer:')]
