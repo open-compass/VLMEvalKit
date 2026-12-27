@@ -118,7 +118,7 @@ class MedqbenchMCQDataset(ImageMCQDataset):
             return match.group(1)
 
         # Try to extract from patterns like "The answer is B" or "Option B"
-        match = re.search(r'(?:answer\s+is\s+|option\s+)([A-D])(?:\s|$|[^A-Z])', prediction.upper())
+        match = re.search(r'(?:ANSWER\s+IS\s+|OPTION\s+)([A-D])(?:\s|$|[^A-Z])', prediction.upper())
         if match:
             return match.group(1)
 
