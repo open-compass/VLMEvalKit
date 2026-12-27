@@ -83,12 +83,15 @@ def process_triplets(triplets):
 def intersection_with_tolerance(a, b, tol_word, tol_num):
     a = set(a)
     b = set(b)
+    if tol_word == 0 and tol_num == 0:
+        # Strict scoring compares normalized triples. Joining labels loses field boundaries.
+        return list(a & b)
     c = set()
     for elem1 in a:
         for elem2 in b:
             if is_float(elem1[-1]) and is_float(elem2[-1]):
                 if (Levenshtein.distance(''.join(elem1[:-1]), ''.join(elem2[:-1])) <= tol_word) and (
-                        abs(elem1[-1] - elem2[-1]) / (elem2[-1] + 0.000001) <= tol_num):
+                        abs(elem1[-1] - elem2[-1]) / (abs(elem2[-1]) + 0.000001) <= tol_num):
                     c.add(elem1)
             else:
                 if (Levenshtein.distance(''.join([str(i) for i in elem1]), ''.join(
@@ -99,6 +102,8 @@ def intersection_with_tolerance(a, b, tol_word, tol_num):
 
 def union_with_tolerance(a, b, tol_word, tol_num):
     c = set(a) | set(b)
+    if tol_word == 0 and tol_num == 0:
+        return list(c)
     d = set(a) & set(b)
     e = intersection_with_tolerance(a, b, tol_word, tol_num)
     f = set(e)
