@@ -170,7 +170,7 @@ def counting_evaluation(predict, answers, eval_method):
                 answers[j] = str(answers[j])
             answer = answers[j].lower().strip().replace("\n", " ")
             if eval_method == "exact match":
-                if answer in predict:
+                if answer in predict_processed:
                     score = 1
                 else:
                     score = 0
