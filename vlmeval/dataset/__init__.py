@@ -190,6 +190,7 @@ from .viewspatialbench import ViewSpatialBench
 from .vikon import VIKON
 from .visfactor import VisFactor
 from .visualoverload import VisualOverload
+from .visualwebbench import VisualWebBench
 from .vl_rewardbench import VLRewardBench
 from .vladbench import VLADBench
 from .vlm2bench import VLM2Bench
@@ -365,7 +366,7 @@ IMAGE_DATASET = [
     WildprobeDataset,
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
-    VIALS, OCRMetaReasoning,
+    VIALS, OCRMetaReasoning, VisualWebBench,
 ]
 
 # add by EASI team
