@@ -67,7 +67,7 @@ def can_match_option(
     # 1) Dynamic letter set
     if not isinstance(answer_text, str):
         return False
-    text = ZW_RE.sub('', answer_text.strip())
+    text, tail_segment = _answer_segments(ZW_RE.sub('', answer_text.strip()))
 
     if choices:
         letters_sorted = ''.join(sorted({str(c).strip().upper()[:1] for c in choices if str(c)}))
@@ -147,13 +147,6 @@ def can_match_option(
         return None
 
     # 4) Last-lines after think-tail
-    if re.search(r'</\s*think\s*>', text, re.IGNORECASE):
-        tail_segment = text[list(re.finditer(r'</\s*think\s*>', text, re.IGNORECASE))[-1].end():].strip()
-    elif re.search(r'<\s*think\s*>', text, re.IGNORECASE):
-        tail_segment = text[list(re.finditer(r'<\s*think\s*>', text, re.IGNORECASE))[-1].end():].strip()
-    else:
-        tail_segment = text
-
     pick = _pick_from_lines(tail_segment.splitlines()[-tail_lines:])
     if pick:
         return pick
@@ -204,14 +197,17 @@ def can_match_option(
     return False
 
 
-def _after_think(text: str) -> str:
+def _answer_segments(text: str) -> tuple[str, str]:
+    """Return the text for global matches and the tail for line or number extraction."""
     m_end = list(re.finditer(r'</\s*think\s*>', text, flags=re.IGNORECASE))
     if m_end:
-        return text[m_end[-1].end():].strip()
+        # Even an explicit <answer> inside reasoning must not override a nonempty final response.
+        tail = text[m_end[-1].end():].strip()
+        return tail or text, tail
     m_start = list(re.finditer(r'<\s*think\s*>', text, flags=re.IGNORECASE))
     if m_start:
-        return text[m_start[-1].end():].strip()
-    return text
+        return text, text[m_start[-1].end():].strip()
+    return text, text
 
 
 def _last_number(s: str):
@@ -263,7 +259,7 @@ def can_match_na(pred):
 
         for raw in candidates:
             text = ZW_RE.sub('', raw.strip())
-            text = normalize_number_words(text)
+            text, tail = _answer_segments(normalize_number_words(text))
 
             # 1) <answer> ... </answer> numeric
             m = TAGGED_NUMERIC_ANSWER.search(text)
@@ -274,7 +270,6 @@ def can_match_na(pred):
                     pass
 
             # 2) after </think>: use *last* number in the tail
-            tail = _after_think(text)
             v = _last_number(tail)
             if v is not None:
                 return v
