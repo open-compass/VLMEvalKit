@@ -46,11 +46,11 @@ The contents of the TSV file consist of:
 - **question**: The question corresponding to the image, a string
 - **answer**: The answer to the question, a string. The `test` split does not need this field
 
-### 2. Cutomize your benchmark prompt
+### 2. Customize your benchmark prompt
 
 `ImageBaseDataset` defines the default prompt format. If you need to add prompts specific to the dataset or input data in the `Interleave` format to the model, you can implement this through the `build_prompt(line)` function. This function takes a line from a TSV file as input, containing fields such as index, image, question, etc. The function returns a dictionary list of multimodal messages `msg` in the format `[dict(type='image', value=IMAGE_PTH), dict(type='text', value=prompt)]`, including the image path and the text prompt to be input into VLMs. For interleave type inputs, you can directly place the dictionary of the image path at the image token position.
 
-### 3. Cutomize your benchmark metrics
+### 3. Customize your benchmark metrics
 
 To add evaluation for a new benchmark, you need to customize a class object to implement the dataset’s metrics calculation. Multimodal datasets inherit from the `ImageBaseDataset` object in `vlmeval/dataset/image_base.py`. The TYPE defines the type of dataset, `DATASET_URL` is the download address of the dataset, and `DATASET_MD5` is the MD5 checksum for consistency checking of the dataset file.
 
@@ -104,7 +104,7 @@ Besides, your model can support **custom prompt building** by implementing two o
 Both functions take the dataset name as the input：
 
 -  `use_custom_prompt(dataset)` returns a boolean flag, indicating whether the model should use the custom prompt building strategy.
-- If `use_custom_prompt(dataset)` returns True, `build_prompt(line, dataset)` should return a customly bulit multimodal message for the corresponding `dataset`, given `line`, which is a dictionary that includes the necessary information of a data sample. If `use_custom_prompt(dataset)` returns False, the default prompt building strategy will be used.
+- If `use_custom_prompt(dataset)` returns True, `build_prompt(line, dataset)` should return a customly built multimodal message for the corresponding `dataset`, given `line`, which is a dictionary that includes the necessary information of a data sample. If `use_custom_prompt(dataset)` returns False, the default prompt building strategy will be used.
 
 **Support multi-turn chatting (optional).**
 
