@@ -18,7 +18,7 @@ def calculate_metrics(data_pre, data_recall):
         for metric in ["Video", "logic", "overall"]:
             precision = item.get(f"{metric}_precision", '')
 
-            if precision and precision != '':
+            if precision not in (None, ''):
                 total_stats[metric]["precision_sum"] += precision
                 total_stats[metric]["precision_count"] += 1
 
@@ -26,7 +26,7 @@ def calculate_metrics(data_pre, data_recall):
         for metric in ["Video", "logic", "overall"]:
             recall = item.get(f"{metric}_recall", '')
 
-            if recall and recall != '':
+            if recall not in (None, ''):
                 total_stats[metric]["recall_sum"] += recall
                 total_stats[metric]["recall_count"] += 1
 
