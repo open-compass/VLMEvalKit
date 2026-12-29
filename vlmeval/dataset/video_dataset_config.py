@@ -486,6 +486,10 @@ etbench_dataset = {
     'ETBench-Subset_1fps_vid': _video_spec(ETBench, dataset='ETBench-Subset', fps=1.0, prompt_style='vid'),
 }
 
+vikon_dataset = {
+    'VIKON_1fps': _video_spec(VIKON, dataset='VIKON', nframe=0, fps=1.0),
+}
+
 dataset_groups = [
     video_eval_pro_dataset,
     mmbench_video_dataset, mvbench_dataset, videomme_dataset, sis_bench_dataset, video_odyssey_dataset,
@@ -494,7 +498,8 @@ dataset_groups = [
     megabench_dataset, qbench_video_dataset, moviechat1k_dataset, vdc_dataset, video_holmes_dataset, vcrbench_dataset,
     cg_av_counting_dataset, video_mmlu_dataset, egoexobench_dataset, dream_1k_dataset, video_tt_dataset,
     video_vsi_dataset, mvu_eval_dataset, omtg_dataset, v2pbench_dataset, av_speakerbench_dataset,
-    favor_bench_dataset, timelens_bench_dataset, vue_tr_dataset, etbench_dataset
+    favor_bench_dataset, timelens_bench_dataset, vue_tr_dataset, etbench_dataset,
+    vikon_dataset,
 ]
 
 # add by EASI team

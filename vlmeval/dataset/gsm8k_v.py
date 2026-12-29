@@ -1,6 +1,6 @@
 import pandas as pd
 
-from vlmeval.smp import dump, load, toliststr
+from vlmeval.smp import dump, get_intermediate_file_path, load, toliststr
 from .image_base import ImageBaseDataset
 from .utils.gsm8k_v import evaluate_gsm8k_v
 
@@ -159,7 +159,7 @@ class GSM8KVDataset(ImageBaseDataset):
                 print(f"Evaluating mode: {mode}")
                 print(f"{'=' * 60}")
                 mode_data = data.iloc[idx * orig_len:(idx + 1) * orig_len].copy()
-                mode_eval_file = eval_file.replace('.xlsx', f'_{mode}.xlsx')
+                mode_eval_file = get_intermediate_file_path(eval_file, f'_{mode}')
                 dump(mode_data, mode_eval_file)
                 results = evaluate_gsm8k_v(
                     eval_file=mode_eval_file,

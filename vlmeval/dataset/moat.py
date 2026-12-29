@@ -127,7 +127,8 @@ class MOAT(ImageBaseDataset):
                         return json.loads(s[7:-3])['answer']
                 except Exception:
                     print(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>> ", s)
-                    return s
+                # Not the requested JSON: give the judge the whole reply, as the official script does.
+                return s
 
             def extract_verdict(s: str):
                 try:

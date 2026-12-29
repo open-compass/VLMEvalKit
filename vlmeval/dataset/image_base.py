@@ -94,7 +94,7 @@ def _count_markers_in_obj(obj: Any, markers: tuple[str, ...]) -> int:
                 for tag in ('judge', 'log', 'res', 'rating', 'comment', 'response'))
         ]
         if not candidate_cols:
-            candidate_cols = [col for col in obj.columns if obj[col].dtype == object]
+            candidate_cols = [col for col in obj.columns if not pd.api.types.is_numeric_dtype(obj[col])]
 
         return sum(
             any(marker in str(value) for marker in markers)
@@ -185,7 +185,7 @@ class ImageBaseDataset(metaclass=ABCMeta):
     # format that the probe could get wrong, and keep it in sync with what ``evaluate`` writes.
     PASS_K_DETAIL_FORMAT: str | None = None
     # Formats tried in order when ``PASS_K_DETAIL_FORMAT`` is ``None``.
-    PASS_K_DETAIL_PROBE = ('csv', 'json', 'xlsx')
+    PASS_K_DETAIL_PROBE = ('csv', 'json', 'xlsx', 'tsv', 'jsonl', 'pkl')
 
     INFER_FAIL_MARKERS = (INFER_FAIL_MSG, )
     JUDGE_FAIL_MARKERS = (INFER_FAIL_MSG, )

@@ -6,7 +6,8 @@ import zipfile
 import numpy as np
 from huggingface_hub import snapshot_download
 
-from vlmeval.smp import dump, extract_json_objects, get_cache_path, load, modelscope_flag_set
+from vlmeval.smp import (dump, extract_json_objects, get_cache_path, get_intermediate_file_path,
+                         load, modelscope_flag_set)
 from .video_base import VideoBaseDataset
 
 prompt_multi_choice = "\nGive only your option letter that accurately addresses the question, no other words."
@@ -223,10 +224,8 @@ Please analyze these images and provide the answer to the question about the vid
         from .utils.v2pbench.cau_acc import (calu_acc_main, extract_characters_regex,
                                              remove_think_blocks, xlsx2json)
 
-        assert eval_file.endswith('.xlsx'), 'data file should be an xlsx file'
-
-        tmp_file = eval_file.replace('.xlsx', '_tmp.pkl')
-        score_file = eval_file.replace('.xlsx', '_score.xlsx')
+        tmp_file = get_intermediate_file_path(eval_file, '_tmp', 'pkl')
+        score_file = get_intermediate_file_path(eval_file, '_score', 'xlsx')
 
         if not osp.exists(score_file):
 
@@ -243,7 +242,7 @@ Please analyze these images and provide the answer to the question about the vid
 
             dump(data, score_file)
 
-        score_json = eval_file.replace('.xlsx', '_score.json')
-        txt_file = eval_file.replace('.xlsx', '_score.txt')
+        score_json = get_intermediate_file_path(eval_file, '_score', 'json')
+        txt_file = get_intermediate_file_path(eval_file, '_score', 'txt')
         xlsx2json(score_file, score_json)
         calu_acc_main(score_json, txt_file)

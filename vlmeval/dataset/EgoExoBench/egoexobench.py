@@ -32,6 +32,12 @@ class EgoExoBench_MCQ(VideoBaseDataset):
         super().__init__(dataset=dataset, nframe=nframe)
         self.frame_fps = 2
         self.skip_EgoExo4D = skip_EgoExo4D
+        if skip_EgoExo4D:
+            # Drop the Ego-Exo4D questions from the dataset itself, so that inference, the
+            # prediction file and evaluation all cover the same subset.
+            keep = ~self.data['medias'].astype(str).str.contains('EgoExo4D', regex=False)
+            self.data = self.data[keep].reset_index(drop=True)
+            self.videos = sorted(set(self.data['video']))
 
     @classmethod
     def supported_datasets(cls):
@@ -241,8 +247,6 @@ class EgoExoBench_MCQ(VideoBaseDataset):
             assert line < len(self)
             line = self.data.iloc[line]
             mcq_idx = int(line['index'])
-        if self.skip_EgoExo4D and 'EgoExo4D' in line['medias']:
-            return None
         text = line['question'] + '\nOptions:\n' + line['options'] + '\n' + line['response_format']
         message = self.process_text_and_media(text, line['medias'], video_llm, mcq_idx)
         return message

@@ -239,6 +239,7 @@ class APIEvalPipeline:
         self.start_time = 0.0
         self.active_workers = 0
         self.total_tasks_generated = 0
+        self.infer_errors: Dict[str, str] = {}
 
         # Make work dirs
         for cfg in dataset_configs:
@@ -775,6 +776,10 @@ class APIEvalPipeline:
                     f"❌ Worker error on {task.dataset_alias_name}/{task.sample_index}: {e}",
                     exc_info=True
                 )
+                self.infer_errors.setdefault(
+                    task.dataset_alias_name,
+                    f"Inference failed for sample {task.sample_index}: {type(e).__name__}",
+                )
             finally:
                 self.active_workers -= 1
                 self.queue.task_done()
@@ -1028,6 +1033,11 @@ class APIEvalPipeline:
                 ]
                 await producer_task
                 await asyncio.gather(*workers)
+                # A failed sample never increments processed or schedules evaluation.
+                # Finish the dataset only after other workers have saved their checkpoints.
+                for name, error in self.infer_errors.items():
+                    self.states[name].eval_status = EvalStatus.Error
+                    self._upsert_dataset_status(name, status='done', skip_reason='inference_error', error_message=error)
                 logger.info("🎉 All inference tasks finished. Waiting for pending evaluations...")
             else:
                 await producer_task

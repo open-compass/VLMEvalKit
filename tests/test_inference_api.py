@@ -30,6 +30,7 @@ def _load_inference_api():
     smp.dump = _dump
     smp.get_logger = lambda name: logging.getLogger(name)
     smp.load = _load
+    smp.load_prediction_file = _load
     smp.upsert_dataset_status = lambda *args, **kwargs: None
 
     smp_log = types.ModuleType('vlmeval.smp.log')
@@ -92,6 +93,40 @@ class FakeCrashEvalDataset:
 
 
 class TestInferenceApiProcessHelpers(unittest.TestCase):
+
+    def test_worker_error_finishes_pipeline_and_preserves_successful_samples(self):
+        api = _load_inference_api()
+        for run_eval in (True, False):
+            with self.subTest(run_eval=run_eval), tempfile.TemporaryDirectory() as tmpdir:
+                dataset = mock.MagicMock()
+                dataset.data = api.pd.DataFrame({'index': [10, 20]})
+                dataset.__len__.return_value = 2
+                dataset.__getitem__.side_effect = [{'index': 10}, {'index': 20}]
+                dataset.build_prompt.side_effect = lambda item: str(item['index'])
+                model = mock.Mock(spec=['generate'])
+                model.generate.side_effect = [ValueError('request failed'), 'ok']
+                cfg = api.DatasetConfig(
+                    dataset_name='Fake',
+                    dataset_obj=dataset,
+                    model_name='mock',
+                    model_obj=model,
+                    work_dir=tmpdir,
+                    result_file=str(Path(tmpdir) / 'pred.pkl'),
+                    judge_kwargs={},
+                )
+                pipeline = api.APIEvalPipeline([cfg], concurrency=1, run_eval=run_eval, debug=True)
+                with mock.patch.object(api, 'upsert_dataset_status') as update:
+                    asyncio.run(asyncio.wait_for(pipeline.run(), timeout=5))
+
+                self.assertEqual(cfg.eval_status, api.EvalStatus.Error)
+                self.assertEqual(cfg.processed, 1)
+                self.assertEqual(_load(pipeline._get_checkpoint_file('Fake')), {'20': 'ok'})
+                self.assertFalse(Path(cfg.result_file).exists())
+                dataset.evaluate.assert_not_called()
+                status = update.call_args.kwargs
+                self.assertEqual(status['status'], 'done')
+                self.assertEqual(status['skip_reason'], 'inference_error')
+                self.assertIn('10', status['error_message'])
 
     def test_async_wait_process_observes_abrupt_exit(self):
         inference_api = _load_inference_api()

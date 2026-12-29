@@ -256,6 +256,7 @@ class RepeatedDataset:
 
         The dataset owns the write side and picks its own format (often ``PRED_FORMAT``), so when
         ``PASS_K_DETAIL_FORMAT`` is not pinned, probe the formats it could plausibly have used.
+        Normalize non-DataFrame values (e.g. JSON/JSONL records) before checking the row count.
         """
         tried = []
         for detail_file in self._inner.get_pass_k_detail_paths(sub_file):
@@ -263,6 +264,8 @@ class RepeatedDataset:
                 tried.append(detail_file)
                 continue
             detail = load(detail_file)
+            if not isinstance(detail, pd.DataFrame):
+                detail = pd.DataFrame(detail)
             if len(detail) != expected_rows:
                 raise ValueError(f'{detail_file} has {len(detail)} rows, expected {expected_rows}')
             return detail

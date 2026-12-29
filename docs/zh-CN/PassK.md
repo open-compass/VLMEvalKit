@@ -48,8 +48,8 @@ class YourBench(ImageVQADataset):
 get_intermediate_file_path(eval_file, '_results')
 ```
 
-这个路径时被找到，并按 `csv`、`json`、`xlsx` 的顺序依次探测。所以一个已经会写逐样本结果表的
-数据集通常完全不用改。有两点值得注意：
+这个路径时被找到，并按 `csv`、`json`、`xlsx`、`tsv`、`jsonl`、`pkl` 的顺序依次探测。
+所以一个已经会写逐样本结果表的数据集通常完全不用改。有两点值得注意：
 
 - **加上 `index` 列。** 明细里有 `index` 时，包装器按它把行 join 到题目上；没有时按位置对齐，
   而这只有在 evaluator 按 eval 文件的行序输出时才成立。一个会重排行序的 evaluator（例如按
@@ -82,7 +82,7 @@ class ZEROBench(ImageVQADataset):
 | `PASS_K_HIT_COL` | `None` | 明细里的 0/1 列；为 `None` 时不计算 `pass@N` / `pass^N` |
 | `PASS_K_DETAIL_SUFFIX` | `'_results'` | 该明细文件的后缀，传给 `get_intermediate_file_path` |
 | `PASS_K_DETAIL_FORMAT` | `None` | 固定明细文件的格式；`None` 表示按序探测 |
-| `PASS_K_DETAIL_PROBE` | `('csv', 'json', 'xlsx')` | 未固定格式时依次尝试的格式 |
+| `PASS_K_DETAIL_PROBE` | `('csv', 'json', 'xlsx', 'tsv', 'jsonl', 'pkl')` | 未固定格式时依次尝试的格式 |
 
 不符合默认约定时覆写的方法：
 

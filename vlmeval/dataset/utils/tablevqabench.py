@@ -282,8 +282,9 @@ class StringValue(Value):
 class NumberValue(Value):
     def __init__(self, amount, original_string=None):
         assert isinstance(amount, (int, float))
-        if abs(amount - round(amount)) < 1e-6:
-            self._amount = int(amount)
+        nearest = round(amount)
+        if abs(amount - nearest) < 1e-6:
+            self._amount = nearest
         else:
             self._amount = float(amount)
         if not original_string:

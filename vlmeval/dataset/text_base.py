@@ -29,7 +29,7 @@ class TextBaseDataset:
     # format that the probe could get wrong, and keep it in sync with what ``evaluate`` writes.
     PASS_K_DETAIL_FORMAT: str | None = None
     # Formats tried in order when ``PASS_K_DETAIL_FORMAT`` is ``None``.
-    PASS_K_DETAIL_PROBE = ('csv', 'json', 'xlsx')
+    PASS_K_DETAIL_PROBE = ('csv', 'json', 'xlsx', 'tsv', 'jsonl', 'pkl')
 
     def __init__(self, dataset='MMBench', **kwargs):
         self.dataset_name = dataset
