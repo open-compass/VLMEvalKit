@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from vlmeval.dataset.whatsup import WhatsUp
-from vlmeval.smp import get_intermediate_file_path, load
+from vlmeval.smp import get_intermediate_file_path, is_prediction_complete, load
 from vlmeval.smp.status_report import flatten_summary_metrics
 
 
@@ -77,6 +77,35 @@ def test_fixed_letter_baseline(dataset, tmp_path):
 @pytest.mark.parametrize('indices', [[0, 1, 2], [0, 1, 2, 2], [0, 1, 2, 8]])
 def test_incomplete_or_duplicate_views(dataset, tmp_path, indices):
     path = str(tmp_path / 'eval.tsv')
-    pd.DataFrame({'index': indices, 'prediction': 'A'}).to_csv(path, sep='\t', index=False)
+    dataset.data.iloc[indices][['index']].assign(prediction='A').to_csv(path, sep='\t', index=False)
     with pytest.raises(ValueError, match='unique indices|four views'):
         dataset.evaluate(path)
+
+
+def test_reordering_annotations_keeps_cached_predictions_aligned(dataset, tmp_path):
+    cached = str(tmp_path / 'gold.xlsx')
+    gold = dataset.data[['index', 'answer']].rename(columns={'answer': 'prediction'})
+    gold.to_excel(cached, index=False)
+    assert load(cached)['index'].tolist() == gold['index'].tolist()
+    for path in Path(dataset.img_root).glob('*_dataset.json'):
+        path.write_text(json.dumps(json.loads(path.read_text())[::-1]))
+
+    reordered = WhatsUp('WhatsUp')
+    assert is_prediction_complete(cached, reordered.data['index'])
+    assert reordered.evaluate(cached)[['Overall', 'Pair', 'Set']].eq(100).all().all()
+
+
+def test_legacy_row_numbers_cannot_be_reused(dataset, tmp_path):
+    path = str(tmp_path / 'old.tsv')
+    pd.DataFrame({'index': range(len(dataset)), 'prediction': 'A'}).to_csv(path, sep='\t', index=False)
+    assert not is_prediction_complete(path, dataset.data['index'])
+    with pytest.raises(ValueError, match='index'):
+        dataset.evaluate(path)
+
+
+def test_duplicate_source_image(dataset):
+    path = Path(dataset.img_root) / 'controlled_images_dataset.json'
+    rows = json.loads(path.read_text())
+    path.write_text(json.dumps(rows + rows[:1]))
+    with pytest.raises(ValueError, match='Duplicate'):
+        WhatsUp('WhatsUp')

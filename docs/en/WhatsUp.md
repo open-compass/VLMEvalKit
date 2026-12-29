@@ -15,6 +15,8 @@ python run.py --data WhatsUp --model <model-name>
 
 The dataset supplies the prompt even when a model has its own generic multiple-choice template. The first source caption always matches the image. The adapter sorts the captions and shuffles them with a seed derived from the subset and object pair. This gives the four views identical choices with each letter correct once. Pass only image pixels and prompt text to the model. The source filenames encode the relationship.
 
+Each prediction ID is derived from the subset, image filename and ordered choices. Reordering the annotation rows preserves the IDs. Regenerate any cached predictions that use legacy sequential row numbers before running evaluation.
+
 ## Read the scores
 
 The scorer accepts one letter (e.g. `B` or `(B)`) or the exact caption, ignoring case. Missing and ambiguous responses count as misses. For a partial run, keep all four views of each selected object pair.

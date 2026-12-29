@@ -1,5 +1,6 @@
 """Four-way caption selection on the What's Up controlled images."""
 
+import hashlib
 import random
 import re
 from pathlib import Path
@@ -45,8 +46,12 @@ class WhatsUp(ImageMCQDataset):
                 pair = f'{subject}_{obj}'
                 order = sorted(captions)
                 random.Random(f'{subset}/{pair}').shuffle(order)
+                # Cache by the image and displayed choices, independent of JSON row order.
+                # Set bit 48 to exclude legacy row numbers while keeping 15 digits for Excel.
+                key = '\0'.join((subset, name, *order)).encode('utf-8')
+                digest = hashlib.blake2b(key, digest_size=6).digest()
                 rows.append({
-                    'index': len(rows),
+                    'index': (1 << 48) + int.from_bytes(digest, 'big'),
                     'category': subset,
                     'object_pair': pair,
                     'relation': relation,
@@ -55,7 +60,10 @@ class WhatsUp(ImageMCQDataset):
                     **dict(zip('ABCD', order)),
                     'answer': 'ABCD'[order.index(captions[0])],
                 })
-        return pd.DataFrame(rows)
+        data = pd.DataFrame(rows)
+        if not data['index'].is_unique:
+            raise ValueError('Duplicate WhatsUp example index. Check the source annotations.')
+        return data
 
     def build_prompt(self, line):
         messages = super().build_prompt(line)
@@ -84,6 +92,8 @@ class WhatsUp(ImageMCQDataset):
         predictions = load(eval_file).set_index('index')['prediction']
         if predictions.empty or not predictions.index.is_unique:
             raise ValueError('Expected nonempty WhatsUp predictions with unique indices.')
+        if not predictions.index.isin(self.data['index']).all():
+            raise ValueError('Unknown WhatsUp index. Regenerate predictions for the current annotations.')
         data = self.data.set_index('index').loc[predictions.index].copy()
         data['prediction'] = predictions
         data['choice'] = data.apply(self._choice, axis=1)
