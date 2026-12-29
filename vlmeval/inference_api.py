@@ -322,10 +322,11 @@ class APIEvalPipeline:
         cfg = self.states[dataset_alias_name]
         return Path(cfg.work_dir) / f"{cfg.model_name}_{dataset_alias_name}_checkpoint.pkl"
 
-    def _load_checkpoint(self, dataset_alias_name: str) -> Dict[str, Any]:
-        """Load finished inference result from previous runs."""
+    def _load_checkpoint(self, dataset_alias_name: str) -> tuple[Dict[str, Any], bool]:
+        """Return reusable predictions and whether an existing table needs updating."""
         cfg = self.states[dataset_alias_name]
         results = {}
+        needs_update = False
 
         # 1. Try to load checkpoint at first.
         checkpoint_file = self._get_checkpoint_file(dataset_alias_name)
@@ -356,12 +357,14 @@ class APIEvalPipeline:
                             for idx, pred in zip(data['index'], data['prediction'])
                         }
                     results.update(existing_results)
+                    # Valid file entries take precedence. Extra keys came only from the checkpoint.
+                    needs_update = len(results) > len(existing_results)
                     logger.info(f"   [{dataset_alias_name}] Loaded {len(existing_results)} "
                                 "results from result file")
             except Exception as e:
                 logger.warning(f"   [{dataset_alias_name}] Failed to load result file: {e}")
 
-        return results
+        return results, needs_update
 
     def _save_checkpoint(self, dataset_alias_name: str, result: dict):
         """Save results to checkpoint file threading-safety."""
@@ -459,7 +462,7 @@ class APIEvalPipeline:
                 self._upsert_dataset_status(dataset_alias_name, status='infer')
 
             # 1. Try to load checkpoint
-            existing_results = self._load_checkpoint(dataset_alias_name)
+            existing_results, needs_update = self._load_checkpoint(dataset_alias_name)
             skipped = len(existing_results)
             cfg.results_dict = existing_results
             cfg.processed = len(existing_results)
@@ -475,8 +478,9 @@ class APIEvalPipeline:
                     logger.info(f"   [{dataset_alias_name}] All samples completed "
                                 f"({cfg.processed}/{cfg.total_samples}). "
                                 "Will trigger eval directly.")
-                # Save result file if not exists.
-                if not Path(cfg.result_file).exists():
+                # The evaluator reads the file even when the last retry was recovered
+                # from a checkpoint and no worker will run to write it.
+                if not Path(cfg.result_file).exists() or (self.run_infer and needs_update):
                     self._save_final_result(dataset_alias_name)
                 self._create_symlinks(dataset_alias_name)
                 if cfg.eval_status == EvalStatus.Skipped:

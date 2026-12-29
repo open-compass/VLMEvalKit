@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import pandas as pd
+
 
 def _dump(obj, path):
     with open(path, 'wb') as f:
@@ -93,6 +95,45 @@ class FakeCrashEvalDataset:
 
 
 class TestInferenceApiProcessHelpers(unittest.TestCase):
+
+    def test_eval_reads_predictions_recovered_from_checkpoint(self):
+        api = _load_inference_api()
+        for retry_failed, previous, expected in (
+            (True, api.FAIL_MSG, 'recovered'),
+            (True, None, 'recovered'),
+            (True, 'original', 'original'),
+            (False, api.FAIL_MSG, api.FAIL_MSG),
+        ):
+            with self.subTest(retry=retry_failed, previous=previous), tempfile.TemporaryDirectory() as tmpdir:
+                dataset = mock.MagicMock()
+                dataset.data = pd.DataFrame({'index': [10, 20]})
+                seen = []
+                dataset.evaluate.side_effect = lambda path: seen.extend(_load(path)['prediction'])
+                model = mock.Mock(spec=['generate'])
+                cfg = api.DatasetConfig(
+                    dataset_name='Fake',
+                    dataset_obj=dataset,
+                    model_name='mock',
+                    model_obj=model,
+                    work_dir=tmpdir,
+                    result_file=str(Path(tmpdir) / 'pred.pkl'),
+                    judge_kwargs={},
+                )
+                pipeline = api.APIEvalPipeline([cfg], concurrency=1, debug=True, retry_failed=retry_failed)
+                saved = dataset.data.assign(prediction=['first', previous], metadata='keep')
+                _dump(saved.iloc[:1] if previous is None else saved, cfg.result_file)
+                checkpoint = pipeline._get_checkpoint_file('Fake')
+                _dump({'20': 'recovered'}, checkpoint)
+
+                asyncio.run(asyncio.wait_for(pipeline.run(), timeout=5))
+
+                model.generate.assert_not_called()
+                self.assertEqual(seen, ['first', expected])
+                self.assertEqual(cfg.eval_status, api.EvalStatus.Done)
+                if expected == 'recovered':
+                    self.assertFalse(checkpoint.exists())
+                else:
+                    pd.testing.assert_frame_equal(_load(cfg.result_file), saved)
 
     def test_worker_error_finishes_pipeline_and_preserves_successful_samples(self):
         api = _load_inference_api()
