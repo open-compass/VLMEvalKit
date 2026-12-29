@@ -6,7 +6,7 @@ def puzzle_15_check(initial_state, model_input):
         try:
             import ast
             initial_state = ast.literal_eval(initial_state)
-        except Exception:
+        except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
             return False
 
     if isinstance(model_input, str):
@@ -17,7 +17,6 @@ def puzzle_15_check(initial_state, model_input):
             moves_type = "tiles"
         except ValueError:
             # If not number tiles, try to extract directions using regex
-            # This pattern matches "up", "down", "left", "right" regardless of surrounding characters
             direction_pattern = re.compile(r'\b(up|down|left|right)\b', re.IGNORECASE)
             directions = direction_pattern.findall(model_input.lower())
 
@@ -92,10 +91,9 @@ def puzzle_15_check(initial_state, model_input):
                 # Move the tile to the right of the empty space leftward
                 if empty_pos[1] < 3:  # Ensure there's a column to the right
                     new_pos = (empty_pos[0], empty_pos[1] + 1)
-            elif move == "right":
+            elif move == "right" and empty_pos[1] > 0:
                 # Move the tile to the left of the empty space rightward
-                if empty_pos[1] > 0:  # Ensure there's a column to the left
-                    new_pos = (empty_pos[0], empty_pos[1] - 1)
+                new_pos = (empty_pos[0], empty_pos[1] - 1)
 
             if not new_pos:
                 return False
@@ -197,19 +195,19 @@ def maze_check(text_representation, response):
     for direction in directions:
         i, j = current_position
         if direction == "up":
-            if i > 0 and maze[i - 1][j] == ' - ':
+            if i > 0 and maze[i - 1][j] == '-':
                 return False
             i -= 2
         elif direction == "down":
-            if i < len(maze) - 1 and maze[i + 1][j] == ' - ':
+            if i < len(maze) - 1 and maze[i + 1][j] == '-':
                 return False
             i += 2
         elif direction == "left":
-            if j > 0 and maze[i][j - 1] == ' | ':
+            if j > 0 and maze[i][j - 1] == '|':
                 return False
             j -= 2
         elif direction == "right":
-            if j < len(maze[i]) - 1 and maze[i][j + 1] == ' | ':
+            if j < len(maze[i]) - 1 and maze[i][j + 1] == '|':
                 return False
             j += 2
         else:
