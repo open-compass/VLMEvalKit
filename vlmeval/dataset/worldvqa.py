@@ -238,7 +238,7 @@ class WorldVQA(ImageBaseDataset):
     DEFAULT_JUDGE_MODEL = 'gpt-4o-1120'
     DATASET_URL = {
         # 改成你自己的 tsv 路径或挂载路径
-        "WorldVQA": "https://huggingface.co/datasets/moonshotai/WorldVQA/blob/main/WorldVQA.tsv",
+        "WorldVQA": "https://huggingface.co/datasets/moonshotai/WorldVQA/resolve/main/WorldVQA.tsv",
     }
     DATASET_MD5 = {"WorldVQA": '3353b1151968179e5264190ece028fed'}
 

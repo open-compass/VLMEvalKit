@@ -535,7 +535,7 @@ def download_vladbench_from_hf():
 class VLADBench(ImageBaseDataset):
     TYPE = "VQA"
     DATASET_URL = {
-        "VLADBench": "https://huggingface.co/datasets/depth2world/VLADBench/blob/main/VLADBench.tsv",
+        "VLADBench": "https://huggingface.co/datasets/depth2world/VLADBench/resolve/main/VLADBench.tsv",
     }
     DATASET_MD5 = {"VLADBench": "53c01aa8f9afe2d084728fc8eb21caea"}
 
