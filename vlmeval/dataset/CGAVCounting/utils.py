@@ -137,26 +137,20 @@ def compute_sIoU(box1, box2):
 
 def greedy_matching(gt_instances, pred_instances, iou_func):
     """Greedy matching based on maximum IoU"""
-    unmatched_gt = set(range(len(gt_instances)))
-    unmatched_pred = set(range(len(pred_instances)))
+    # Removing a matched pair cannot change the relative IoUs of the others.
+    # Stable sorting retains the original row-major order for equal scores.
+    pairs = [(i, j) for i in range(len(gt_instances)) for j in range(len(pred_instances))]
+    pairs.sort(key=lambda pair: iou_func(gt_instances[pair[0]], pred_instances[pair[1]]), reverse=True)
+    matched_gt, matched_pred = set(), set()
     matches = []
-
-    while unmatched_gt and unmatched_pred:
-        max_iou = -1
-        best_match = None
-        for gt_idx in unmatched_gt:
-            for pred_idx in unmatched_pred:
-                iou = iou_func(gt_instances[gt_idx], pred_instances[pred_idx])
-                if iou > max_iou:
-                    max_iou = iou
-                    best_match = (gt_idx, pred_idx)
-
-        if best_match:
-            gt_idx, pred_idx = best_match
-            matches.append((gt_idx, pred_idx))
-            unmatched_gt.remove(gt_idx)
-            unmatched_pred.remove(pred_idx)
-
+    for i, j in pairs:
+        if i in matched_gt or j in matched_pred:
+            continue
+        matches.append((i, j))
+        matched_gt.add(i)
+        matched_pred.add(j)
+        if len(matches) == min(len(gt_instances), len(pred_instances)):
+            break
     return matches
 
 
