@@ -37,6 +37,8 @@ class TabMWP(ImageBaseDataset):
             if choices:
                 options = '\n'.join(f'({string.ascii_uppercase[i]}) {choice}' for i, choice in enumerate(choices))
                 question += f'\nOptions:\n{options}\nAnswer with only the option letter.'
+            elif re.search(r'\bwhat percent(?:age)?\b', item['question'], re.I):
+                question += '\nAnswer with only the final percentage, including the % sign.'
             else:
                 question += '\nAnswer with only the final number or fraction.'
 

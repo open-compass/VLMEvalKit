@@ -79,3 +79,19 @@ def test_reject_duplicate_predictions(dataset, tmp_path):
     pd.DataFrame({'index': [55, 55], 'prediction': ['A', 'B']}).to_csv(path, sep='\t', index=False)
     with pytest.raises(ValueError, match='unique problem IDs'):
         dataset.evaluate(str(path))
+
+
+def test_percentage_request_and_percentage_in_context(tmp_path, monkeypatch):
+    monkeypatch.setenv('LMUData', str(tmp_path))
+    root = tmp_path / 'images' / 'TabMWP'
+    root.mkdir(parents=True)
+    common = dict(unit=None, choices=None, ques_type='free_text', ans_type='decimal_number', grade=7)
+    (root / 'problems_test.json').write_text(json.dumps({
+        '1': dict(common, question='What percentage of students took the bus?', answer='19.4%'),
+        '2': dict(common, question='What is the probability that a book is 25% off?', answer='1/5'),
+    }))
+    data = TabMWP('TabMWP')
+    assert 'including the % sign' in data[0]['question']
+    assert 'number or fraction' in data[1]['question']
+    assert TabMWP._correct(dict(data[0], prediction='19.4%'))
+    assert not TabMWP._correct(dict(data[0], prediction='19.4'))
