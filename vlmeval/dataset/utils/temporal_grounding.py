@@ -10,10 +10,7 @@ import re
 import numpy as np
 
 _CLOCK = re.compile(r'\b(\d{1,2}:\d{2}:\d{2}(?:\.\d+)?|\d{1,2}:\d{2}(?:\.\d+)?)\b')
-_RANGES = (
-    re.compile(r'(\d+\.?\d*)\s*-\s*(\d+\.?\d*)'),  # "18.5 - 23.0"
-    re.compile(r'(\d+\.?\d*)\s+to\s+(\d+\.?\d*)'),  # "18.5 to 23.0"
-)
+_RANGE = re.compile(r'(\d+\.?\d*)(?:\s*-\s*|\s+to\s+)(\d+\.?\d*)')
 _NUMBER = re.compile(r'\b(\d+\.\d+|\d+)\b')
 
 
@@ -41,10 +38,9 @@ def extract_time_spans(text):
     clocks = _CLOCK.findall(text)
     if len(clocks) >= 2:
         return _pairs([_clock_to_seconds(t) for t in clocks])
-    for pattern in _RANGES:
-        found = pattern.findall(text)
-        if found:
-            return [(float(s), float(e)) for s, e in found]
+    ranges = _RANGE.findall(text)
+    if ranges:
+        return [(float(s), float(e)) for s, e in ranges]
     return _pairs(_NUMBER.findall(text))
 
 
