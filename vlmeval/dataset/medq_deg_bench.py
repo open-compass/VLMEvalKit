@@ -1,11 +1,20 @@
 import os
 import os.path as osp
+import re
 
 import pandas as pd
 from huggingface_hub import snapshot_download
 
 from vlmeval.smp import dump, get_cache_path, get_intermediate_file_path, load
 from .image_mcq import ImageMCQDataset
+
+# Words that look like an option letter once upper-cased: "a nodule", "A CT scan", "e.g."
+# An "A" that starts a sentence can also be the answer: "A because ...", "A Normal".
+ARTICLE_A = r'A(?=\s+(?!(?:is|and|or|because|since|as|not|but|for|if|with)\b)(?:[a-z]|\d|[A-Z]{2}))'
+NOT_A_LABEL = re.compile(
+    rf'\ba(?=\s+\w)|^{ARTICLE_A}|(?<=[.!?]\s){ARTICLE_A}|\b(?:e\.g|i\.e)\.',
+    flags=re.MULTILINE,
+)
 
 
 class MedQDEGBenchDataset(ImageMCQDataset):
@@ -147,8 +156,12 @@ class MedQDEGBenchDataset(ImageMCQDataset):
         if prediction.upper() in ['A', 'B', 'C', 'D', 'E']:
             return prediction.upper()
 
-        import re
+        # A reply with no other letter is still read as before, e.g. "A Normal".
+        text = NOT_A_LABEL.sub('', prediction).strip()
+        return self._find_option_letter(text) or self._find_option_letter(prediction) or prediction
 
+    @staticmethod
+    def _find_option_letter(prediction):
         match = re.match(r'^([A-E])[.\)\s]', prediction.upper())
         if match:
             return match.group(1)
@@ -164,10 +177,6 @@ class MedQDEGBenchDataset(ImageMCQDataset):
         if match:
             return match.group(1)
 
-        matches = re.findall(
-            r'(?:^|[^A-Z])([A-E])(?:[^A-Z]|$)', prediction.upper()
-        )
-        if matches:
-            return matches[0]
-
-        return prediction
+        # \b keeps the D of "3D" from being read as an option.
+        matches = re.findall(r'\b([A-E])\b', prediction.upper())
+        return matches[0] if matches else None
