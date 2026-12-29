@@ -6,6 +6,7 @@ import pytest
 
 from vlmeval.dataset.whatsup import WhatsUp
 from vlmeval.smp import get_intermediate_file_path, load
+from vlmeval.smp.status_report import flatten_summary_metrics
 
 
 @pytest.fixture
@@ -59,6 +60,8 @@ def test_opposite_pairs_sets_and_macro_average(dataset, tmp_path):
     assert scores.loc['A'].to_dict() == {'Overall': 75, 'Pair': 75, 'Set': 50}
     assert scores.loc['B'].eq(0).all()
     assert scores.loc['Overall'].to_dict() == {'Overall': 37.5, 'Pair': 37.5, 'Set': 25}
+    metrics = flatten_summary_metrics(scores.reset_index())
+    assert dataset.report_primary_metric(metrics) == {'Overall': 37.5}
     details = load(get_intermediate_file_path(path, '_results'))
     assert details['hit'].sum() == 6
 

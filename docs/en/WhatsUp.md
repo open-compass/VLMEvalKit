@@ -13,7 +13,7 @@ ln -s /path/to/whatsup_vlms/data "$LMUData/images/WhatsUp"
 python run.py --data WhatsUp --model <model-name>
 ```
 
-The first source caption always matches the image. The adapter sorts the captions and shuffles them with a seed derived from the subset and object pair. This gives the four views identical choices with each letter correct once. Pass only image pixels and prompt text to the model. The source filenames encode the relationship.
+The dataset supplies the prompt even when a model has its own generic multiple-choice template. The first source caption always matches the image. The adapter sorts the captions and shuffles them with a seed derived from the subset and object pair. This gives the four views identical choices with each letter correct once. Pass only image pixels and prompt text to the model. The source filenames encode the relationship.
 
 ## Read the scores
 

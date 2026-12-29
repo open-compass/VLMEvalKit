@@ -14,6 +14,7 @@ class WhatsUp(ImageMCQDataset):
     """Controlled A and B from https://github.com/amitakamath/whatsup_vlms."""
 
     DEFAULT_JUDGE_MODEL = 'exact_matching'
+    force_use_dataset_prompt = True
     PASS_K_HIT_COL = 'hit'
     SUBSETS = {
         'A': ('controlled_images', ('left_of', 'right_of', 'on', 'under')),
@@ -70,6 +71,14 @@ class WhatsUp(ImageMCQDataset):
         if match:
             return (match[1] or match[2]).upper()
         return next((key for key in 'ABCD' if text.casefold() == row[key].casefold()), None)
+
+    @classmethod
+    def report_primary_metric(cls, metrics):
+        # The generic fallback can pick Category=A|Overall ahead of the macro average.
+        key = 'Category=Overall|Overall'
+        if isinstance(metrics, dict) and key in metrics:
+            return {'Overall': metrics[key]}
+        return super().report_primary_metric(metrics)
 
     def evaluate(self, eval_file, **judge_kwargs):
         predictions = load(eval_file).set_index('index')['prediction']
