@@ -13,11 +13,12 @@ NUMERIC_PATTERN = r'[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?'
 
 _NUM_RE = re.compile(NUMERIC_PATTERN)
 
-# <answer>...</answer> block with a leading option letter (A–J)
+# <answer>...</answer> block with a leading option letter (A–Z; the caller
+# restricts it to the row's actual choices)
 TAGGED_ANSWER_BLOCK = re.compile(
     r'<\s*answer\b[^>]*>'  # <answer ...>
     r'\s*'
-    r'([A-Ja-j])'
+    r'([A-Za-z])'
     r'(?![A-Za-z])'  # A label must not be the first letter of a word.
     r'(?:\s*[\.．:：\)\]】、])?'  # Optional trailing punctuation, e.g. A. / A: / A) etc.
     r'.*?'
@@ -47,12 +48,13 @@ def can_match_option(
     Extract a single-choice option letter from free-form model output.
 
     Return:
-        - 'A'..'F' (or restricted by `choices`) if a reliable match is found
+        - an option letter ('A'..'F' by default, or restricted/extended by
+          `choices`, e.g. A..H for an 8-option item) if a reliable match is found
         - False otherwise
 
     Procedure (1 → 7):
-      1) Dynamic letter set: build allowed letters (default A–F; shrink if `choices` given)
-      2) Block-level: <answer>...</answer> with leading letter (A–J allowed here)
+      1) Dynamic letter set: build allowed letters (default A–F; follow `choices` if given)
+      2) Block-level: <answer>...</answer> with leading letter in the allowed set
       3) Tail anchors: a letter immediately before </answer> or </think> within the tail window
       4) Last-lines (after think-tail): scan last N lines after the last </think> (or <think>)
          - full-line single letter (markdown/brackets allowed)
@@ -71,13 +73,15 @@ def can_match_option(
 
     if choices:
         letters_sorted = ''.join(sorted({str(c).strip().upper()[:1] for c in choices if str(c)}))
-        letters = ''.join([ch for ch in 'ABCDEFGHIJ' if ch in letters_sorted]) or 'ABCDEF'
+        letters = ''.join(
+            ch for ch in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' if ch in letters_sorted
+        ) or 'ABCDEF'
     else:
         letters = 'ABCDEF'
 
     # 2) Block-level <answer>...</answer>
     m_block = TAGGED_ANSWER_BLOCK.search(text)
-    if m_block:
+    if m_block and m_block.group(1).upper() in letters:
         return m_block.group(1).upper()
 
     # 3) Tail anchors: before </answer> / </think>
@@ -108,23 +112,24 @@ def can_match_option(
     _PUNC_TIGHT = r"\.,:;!?\)\]】》」』，。；、：）】》」』"
     # Lines that start with "option A:" / "选项 A:" style prefixes
     OPTION_LINE_PREFIX = re.compile(
-        r'^(?:[*_>\-\s]*)(?:option|选项)\s+[A-J]\s*[:：]',
+        r'^(?:[*_>\-\s]*)(?:option|选项)\s+[A-Z]\s*[:：]',
         re.IGNORECASE,
     )
     # Lines whose content is a single option letter (with optional markdown/brackets)
     MD_SINGLE = re.compile(
-        r'^\s*[*_`>（）\[\]【】\(\)]*\s*([A-Fa-f])\s*[*_`（）\[\]【】\(\)]*\s*$'
+        rf'^\s*[*_`>（）\[\]【】\(\)]*\s*([{letters}{letters.lower()}])'
+        rf'\s*[*_`（）\[\]【】\(\)]*\s*$'
     )
     # Lines starting with "A. ...", "B) ...", etc.
     LINE_START_LABELED = re.compile(
-        r'^\s*([A-F])\s*[\.．:：\)\]】、-]\s+',
+        rf'^\s*([{letters}])\s*[\.．:：\)\]】、-]\s+',
         re.IGNORECASE,
     )
     # Inline standalone uppercase token (not part of a word), e.g. the A in "answer A."
     TOKEN_INLINE = re.compile(
         rf'(?<![A-Za-z])'          # Not preceded by a letter
         rf'[*_`（\[\{{\(]*\s*'     # optional prefix symbols + whitespace
-        rf'([A-F])\s*'             # Capture a single uppercase letter A–F
+        rf'([{letters}])\s*'       # Capture a single uppercase option letter
         rf'[*_`）\]\}})]*'         # Optional suffix symbols
         rf'(?=$|[\s{_PUNC_TIGHT}])'  # Followed by end, whitespace, or tight punctuation
     )

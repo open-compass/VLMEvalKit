@@ -1,5 +1,6 @@
 import ast
 import math
+import string
 import warnings
 from collections import OrderedDict
 
@@ -73,18 +74,38 @@ def _ensure_options_count_row(row, default_choices=4):
     return n if (isinstance(n, int) and n > 0) else default_choices
 
 
+def _row_choices(row):
+    """Option letters for a row, from its candidates/options if present.
+
+    Returns None when the row carries no parseable option list, so the
+    extractor keeps its default A-F letter set. Datasets that label more
+    than six options (e.g. STI-Bench allocates A-Z in build_prompt) need
+    the wider set, otherwise both prediction and ground truth extract to
+    the False sentinel.
+    """
+    for col in ('candidates', 'options'):
+        if col in row:
+            n = _safe_len_candidates(row[col])
+            if isinstance(n, int) and n > 0:
+                return list(string.ascii_uppercase[:n])
+    return None
+
+
 # ---------- Rule-based scoring ----------
 def compute_mcq_score(df: pd.DataFrame) -> pd.DataFrame:
     preds_extracted, acc = [], []
     for _, r in df.iterrows():
         pred_raw = str(r['prediction'])
         gt_raw = str(r['answer']).strip()
+        choices = _row_choices(r)
 
-        pred = can_match_option(pred_raw)
-        gt = can_match_option(gt_raw)
+        pred = can_match_option(pred_raw, choices=choices)
+        gt = can_match_option(gt_raw, choices=choices)
 
         preds_extracted.append(pred)
-        acc.append(exact_match(pred, gt))
+        # False is the extraction-failure sentinel, not an answer:
+        # False == False must not score as a hit.
+        acc.append(0. if (pred is False or gt is False) else exact_match(pred, gt))
 
     df = df.copy()
     df['pred_extracted'] = preds_extracted
