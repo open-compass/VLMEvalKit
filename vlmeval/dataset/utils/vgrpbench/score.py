@@ -130,6 +130,31 @@ def check_perception(thoughts, init_board, game_type):
     return True
 
 
+def fieldexplore_hints_match(answer, init_grid):
+    """
+    Check that every revealed number equals the number of mines ('s') around it in the answer.
+
+    Args:
+        answer (list): 2D array representing the model's solution
+        init_grid (list): 2D array representing the initial state, -1 for hidden cells
+    Returns:
+        bool: True if all revealed numbers match, False otherwise
+    """
+    for i, row in enumerate(init_grid):
+        for j, cell in enumerate(row):
+            if cell in ('s', -1, '-1'):
+                continue
+            mines = sum(
+                str(answer[r][c]) == 's'
+                for r in range(max(0, i - 1), min(len(answer), i + 2))
+                for c in range(max(0, j - 1), min(len(answer[r]), j + 2))
+                if (r, c) != (i, j)
+            )
+            if mines != int(cell):
+                return False
+    return True
+
+
 def check_answer(answer, init_board, game_factory):
     """
     Verify if the model's answer is correct for the given puzzle.
@@ -202,7 +227,7 @@ def check_answer(answer, init_board, game_factory):
                 except (ValueError, TypeError):
                     # Cell is not a number, continue with other checks
                     pass
-        return True
+        return fieldexplore_hints_match(answer, init_grid)
     else:
         for i in range(GRID_SIZE):
             for j in range(GRID_SIZE):
