@@ -6,7 +6,7 @@ from collections import OrderedDict
 import numpy as np
 import pandas as pd
 
-from vlmeval.smp.file import get_intermediate_file_path
+from vlmeval.smp.file import dump, get_intermediate_file_path
 from vlmeval.smp.vlm import gpt_key_set
 from ..judge_util import build_judge
 from .llm_extract import parallel_llm_extract
@@ -162,7 +162,7 @@ def eval_mcq_score(
     return_scored: bool = False,
 ):
     judge_tag = get_judge_tag_from_score_fn(score_fn)
-    result_file, xlsx_path, acc_tsv_path = build_eval_paths(eval_file, judge_tag)
+    result_file, xlsx_path, acc_path = build_eval_paths(eval_file, judge_tag)
 
     # only effective for LLM-based score_fn; rule-based is no-op
     attach_score_cache(
@@ -245,7 +245,7 @@ def eval_mcq_score(
     except Exception as e:
         warnings.warn(f'[save] failed to save extract xlsx to {xlsx_path}: {e}')
 
-    # ---------- acc.tsv ----------
+    # ---------- accuracy table ----------
     try:
         acc_df = pd.DataFrame(
             [(k, v) for k, v in summary.items()
@@ -265,11 +265,11 @@ def eval_mcq_score(
 
         acc_df = acc_df.set_index('metric').reindex(metric_order).dropna(subset=['value'])
         wide = acc_df.T
-        wide.to_csv(acc_tsv_path, sep='\t', index=False, float_format='%.4f')
+        dump(wide.round(4), acc_path)
 
-        print(f'[save] accuracy table saved to {acc_tsv_path}')
+        print(f'[save] accuracy table saved to {acc_path}')
     except Exception as e:
-        warnings.warn(f'[save] failed to save acc tsv to {acc_tsv_path}: {e}')
+        warnings.warn(f'[save] failed to save accuracy table to {acc_path}: {e}')
 
     print(f'[{dataset_name}] summary: {summary}')
     if return_scored:

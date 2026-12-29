@@ -104,7 +104,7 @@ class SiteBenchBase:
         score_fn = build_mcq_score_fn(**kwargs)  # Select MCQ scoring func according to judge_kwargs['model'].
         judge_tag = get_judge_tag_from_score_fn(score_fn)
 
-        result_file, xlsx_path, acc_tsv_path = build_eval_paths(eval_file, judge_tag)
+        result_file, xlsx_path, acc_path = build_eval_paths(eval_file, judge_tag)
 
         data = load(eval_file)
         if 'index' in data.columns:
@@ -184,10 +184,10 @@ class SiteBenchBase:
 
             acc_df = acc_df.set_index('metric').reindex(metric_order).reset_index()
             acc_df = acc_df.dropna(subset=['value'])
-            acc_df.to_csv(acc_tsv_path, sep='\t', index=False)
-            print(f'[save] accuracy/CAA table saved to {acc_tsv_path}')
+            dump(acc_df, acc_path)
+            print(f'[save] accuracy/CAA table saved to {acc_path}')
         except Exception as e:
-            warnings.warn(f'[save] failed to save acc tsv to {acc_tsv_path}: {e}')
+            warnings.warn(f'[save] failed to save accuracy table to {acc_path}: {e}')
 
         print(f'[{getattr(self, "dataset_name", "MCQ")}] summary: {summary}')
         return summary

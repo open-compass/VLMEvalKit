@@ -13,7 +13,7 @@ from huggingface_hub import snapshot_download
 from PIL import Image
 from tqdm import tqdm
 
-from vlmeval.smp import LMUDataRoot, get_cache_path, load, modelscope_flag_set
+from vlmeval.smp import LMUDataRoot, dump, get_cache_path, load, modelscope_flag_set
 from .video_base import VideoBaseDataset
 
 
@@ -267,7 +267,7 @@ class VsiBench(VideoBaseDataset):
             if score_fn_for_tag is not None
             else 'extract_matching'
         )
-        result_file, xlsx_path, acc_tsv_path = build_eval_paths(eval_file, judge_tag)
+        result_file, xlsx_path, acc_path = build_eval_paths(eval_file, judge_tag)
 
         # 3. attach cache files for each sub-scorer
         for sub_tag, fn in score_fns.items():
@@ -342,10 +342,10 @@ class VsiBench(VideoBaseDataset):
                 columns=['metric', 'value'],
             )
             acc_df = acc_df.set_index('metric').T
-            acc_df.to_csv(acc_tsv_path, sep='\t', index=False)
-            print(f'[save] accuracy table saved to {acc_tsv_path}')
+            dump(acc_df, acc_path)
+            print(f'[save] accuracy table saved to {acc_path}')
         except Exception as e:
-            warnings.warn(f'[save] failed to save acc tsv to {acc_tsv_path}: {e}')
+            warnings.warn(f'[save] failed to save accuracy table to {acc_path}: {e}')
 
         print(f'[{self.dataset_name}] summary: {summary}')
         return summary
@@ -755,7 +755,7 @@ class VsiSuperCount(VsiSuperBase):
             if score_fn is not None
             else 'extract_matching'
         )
-        result_file, xlsx_path, acc_tsv_path = build_eval_paths(eval_file, judge_tag)
+        result_file, xlsx_path, acc_path = build_eval_paths(eval_file, judge_tag)
 
         # 3. attach cache files
         attach_score_cache(
@@ -806,10 +806,10 @@ class VsiSuperCount(VsiSuperBase):
                  if k not in ('tabulated_keys', 'tabulated_results')],
                 columns=['metric', 'value'],
             )
-            acc_df.to_csv(acc_tsv_path, sep='\t', index=False)
-            print(f'[save] accuracy table saved to {acc_tsv_path}')
+            dump(acc_df, acc_path)
+            print(f'[save] accuracy table saved to {acc_path}')
         except Exception as e:
-            warnings.warn(f'[save] failed to save acc tsv to {acc_tsv_path}: {e}')
+            warnings.warn(f'[save] failed to save accuracy table to {acc_path}: {e}')
 
         print(f'[{self.dataset_name}] summary: {summary}')
         return summary

@@ -506,11 +506,11 @@ class MMSIVideoBench(VideoBaseDataset):
             suffix=f'_{judge_tag}_subset_acc'
         )
 
-        # *_subbench_acc.tsv
+        # subset accuracy
         if sub_results:
             acc_items = list(sub_results.items())
             df = pd.DataFrame(acc_items, columns=['metric', 'value'])
-            df.to_csv(subset_acc_path, sep='\t', index=False, float_format='%.4f')
+            dump(df.round(4), subset_acc_path)
             print(f'[save] sub-bench accuracy table saved to {subset_acc_path}')
 
         return summary
