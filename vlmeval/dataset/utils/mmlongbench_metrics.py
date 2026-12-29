@@ -188,13 +188,13 @@ def extract_cnt_list(prediction):
 
 def extract_choice_letter(prediction):
     prediction = white_space_fix(prediction)
-    pattern1 = r"answer is \(?([A-J])\)?"
+    pattern1 = r"answer is \(?([A-J])\b\)?"
     match = re.search(pattern1, prediction)
     if match:
         choice = match.group(1)
         return ord(choice) - ord("A")
 
-    pattern2 = r'[aA]nswer:\s*([A-J])'
+    pattern2 = r'[aA]nswer:\s*([A-J])\b'
     match = re.search(pattern2, prediction)
     if match:
         choice = match.group(1)
