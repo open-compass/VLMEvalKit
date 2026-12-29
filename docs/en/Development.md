@@ -37,6 +37,8 @@ The contents of the TSV file consist of:
 
 <div align="center"><b>Table 1. TSV fields of supported datasets.</b></div>
 
+For a dataset distributed as JSON and individual images, [TabMWP](TabMWP.md) illustrates how to build rows with `image_path` directly in `load_data`.
+
 **Intro to mandatory fields in the `TSV` file:**
 
 - **index:** Integer, Unique for each line in `tsv`

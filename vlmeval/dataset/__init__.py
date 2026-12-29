@@ -165,6 +165,7 @@ from .ssi_bench import SSIBenchDataset
 from .starebench import StareBench
 from .stibench import STIBench
 from .superchem import SUPERChemDataset
+from .tabmwp import TabMWP
 from .tamperbench import MVTamperBench
 from .tempcompass import TempCompass, TempCompass_Captioning, TempCompass_MCQ, TempCompass_YorN
 from .text_mcq import CustomTextMCQDataset, MedXpertQAText, TextMCQDataset
@@ -331,7 +332,7 @@ IMAGE_DATASET = [
     ImageCaptionDataset, ImageYORNDataset, ImageMCQDataset, ImageVQADataset,
     MathVision, LENS, MMMUDataset, OCRBench, MathVista, LLaVABench, LLaVABench_KO, VGRPBench, MMVet,  # noqa: E501
     MMVetV2,
-    MTVQADataset, TableVQABench, MMLongBench, MemLens, MMLongBenchDoc, VCRDataset, MMDUDataset,
+    MTVQADataset, TableVQABench, TabMWP, MMLongBench, MemLens, MMLongBenchDoc, VCRDataset, MMDUDataset,
     DUDE, DocScope, DominoBench, DisasterVQA, MMAD, TSRBench,
     LongDocURL, GDPPDF,
     GDPPDFAA, GDPPDFForAC,

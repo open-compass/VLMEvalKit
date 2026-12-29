@@ -1,0 +1,81 @@
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from vlmeval.dataset.tabmwp import TabMWP
+from vlmeval.smp import get_intermediate_file_path, load
+
+
+@pytest.fixture
+def dataset(tmp_path, monkeypatch):
+    monkeypatch.setenv('LMUData', str(tmp_path))
+    root = tmp_path / 'images' / 'TabMWP'
+    root.mkdir(parents=True)
+    items = {
+        '23': dict(question='How much?', unit='$', choices=None, answer='1,200.50',
+                   ques_type='free_text', ans_type='decimal_number', grade=6,
+                   table='hidden cell', solution='hidden solution'),
+        '55': dict(question='Who won?', unit=None, choices=['Ada', 'Pat', 'Jo'], answer='Pat',
+                   ques_type='multi_choice', ans_type='extractive_text', grade=7),
+        '70': dict(question='What fraction?', unit=None, choices=[], answer='1/3',
+                   ques_type='free_text', ans_type='decimal_number', grade=8),
+    }
+    (root / 'problems_test.json').write_text(json.dumps(items))
+    return TabMWP('TabMWP')
+
+
+def test_table_image_and_question_only(dataset):
+    with pytest.raises(FileNotFoundError, match='23.png'):
+        dataset.build_prompt(0)
+    tables = Path(dataset.img_root) / 'tables'
+    tables.mkdir()
+    for pid in (23, 55):
+        (tables / f'{pid}.png').touch()
+    image, text = dataset.build_prompt(0)
+    assert image == dict(type='image', value=str(tables / '23.png'))
+    assert '(Unit: $)' in text['value']
+    assert 'hidden' not in text['value'] and '1,200.50' not in text['value']
+    choices = dataset.build_prompt(dataset.data.iloc[1])[1]['value']
+    assert '(A) Ada\n(B) Pat\n(C) Jo' in choices
+
+
+def test_scores_use_source_ids_and_official_groups(dataset, tmp_path):
+    path = str(tmp_path / 'answers.xlsx')
+    pd.DataFrame({
+        'index': [70, 55, 23],
+        'prediction': ['0.334', 'The answer is (B).', '$1,200.5'],
+    }).to_excel(path, index=False)
+    scores = dataset.evaluate(path).iloc[0]
+    assert scores['Overall'] == pytest.approx(200 / 3)
+    assert scores['free_text'] == scores['decimal_number'] == scores['grade_7_8'] == 50
+    assert scores['multi_choice'] == scores['extractive_text'] == scores['grade_1_6'] == 100
+    detail = load(get_intermediate_file_path(path, '_results'))
+    assert detail.set_index('index')['hit'].to_dict() == {70: False, 55: True, 23: True}
+
+
+@pytest.mark.parametrize('prediction, expected', [
+    ('0.3333', True), ('2/6', True), (r'$\frac{1}{3}$', True),
+    ('0.3', False), ('1/0', False), ('1/3 or 1/2', False), ('', False),
+])
+def test_numeric_answers(dataset, prediction, expected):
+    row = dataset[2]
+    row['prediction'] = prediction
+    assert TabMWP._correct(row) is expected
+
+
+@pytest.mark.parametrize('prediction, expected', [
+    ('B', True), ('(b)', True), ('PAT', True), ('A or B', False), ('Z', False), (None, False),
+])
+def test_choice_answers(dataset, prediction, expected):
+    row = dataset[1]
+    row['prediction'] = prediction
+    assert TabMWP._correct(row) is expected
+
+
+def test_reject_duplicate_predictions(dataset, tmp_path):
+    path = tmp_path / 'answers.tsv'
+    pd.DataFrame({'index': [55, 55], 'prediction': ['A', 'B']}).to_csv(path, sep='\t', index=False)
+    with pytest.raises(ValueError, match='unique problem IDs'):
+        dataset.evaluate(str(path))
