@@ -4,9 +4,13 @@ OpenAI-compatible chat completions endpoint with native video upload via
 MiniMax Files API (/v1/files/upload -> mm_file://{file_id}).
 
 Set MINIMAX_API_KEY (and optionally MINIMAX_API_BASE / MINIMAX_BASE_URL) or pass key=...
+Global platform default: https://api.minimax.io/v1
+China platform keys: set MINIMAX_API_BASE=https://api.minimax.cn/v1 (or https://api.minimaxi.com/v1)
 Models: MiniMax-M4, MiniMax-M3, MiniMax-M2.7
 API docs: https://platform.minimaxi.com/document/guides/chat-model/text-generation
 """
+import base64
+import io
 import json
 import mimetypes
 import os
@@ -15,6 +19,7 @@ import threading
 from urllib.parse import urlsplit
 
 import requests
+import validators
 from PIL import Image
 
 from vlmeval.smp import encode_image_to_base64, get_logger
@@ -30,17 +35,20 @@ REMOTE_PREFIXES = {
 }
 MAX_IMAGE_SIZE = 10 * 1024 * 1024  # MiniMax rejects larger URL or base64 images
 SUPPORTED_IMAGE_MIMES = ('image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp')
+UNSUPPORTED_CLI_ARGS = ('local_media', 'stream', 'custom_prompt')
 logger = get_logger(__name__)
 
 
 def _resolve_endpoints(api_base: str):
     """Resolve chat completions URL and file upload URL from an API base."""
-    normalized = api_base.rstrip('/')
+    normalized = api_base.strip().rstrip('/')
     if normalized.endswith('/chat/completions'):
         root = normalized[:-len('/chat/completions')]
         return normalized, f'{root}/files/upload'
     if normalized.endswith('/v1'):
         return f'{normalized}/chat/completions', f'{normalized}/files/upload'
+    if not urlsplit(normalized).path:
+        return f'{normalized}/v1/chat/completions', f'{normalized}/v1/files/upload'
     return normalized, f'{normalized}/files/upload'
 
 
@@ -57,13 +65,21 @@ def _clamp_temperature(temperature):
 
 def _is_remote(msg_type, value) -> bool:
     """Whether an image/video value is a remote reference rather than a local path."""
-    return isinstance(value, str) and value.startswith(REMOTE_PREFIXES.get(msg_type, ()))
+    return isinstance(value, str) and value.lower().startswith(REMOTE_PREFIXES.get(msg_type, ()))
+
+
+def _is_data_image(value) -> bool:
+    """Whether a value is an inline image data URL."""
+    return isinstance(value, str) and value.lower().startswith('data:image/')
 
 
 def _guess_remote_mime(value: str) -> str:
     """Guess the MIME type of a data URL or an http(s) URL, or return '' if it is not visible."""
+    if value.lower().startswith('data:'):
+        header = value[5:].split(',', 1)[0]
+        return header.split(';', 1)[0].strip().lower()
     try:
-        path = value if value.startswith('data:') else urlsplit(value).path
+        path = urlsplit(value).path
     except ValueError:
         return ''
     return (mimetypes.guess_type(path, strict=False)[0] or '').lower()
@@ -73,17 +89,59 @@ def _infer_remote_type(value: str):
     """Return 'image' or 'video' if a bare string is a remote media reference, else None."""
     if not value.isascii() or re.search(r'\s', value):
         return None
-    if value.startswith(('http://', 'https://')):
+    if value.lower().startswith(('http://', 'https://')):
         msg_type = _guess_remote_mime(value).split('/')[0]
         return msg_type if msg_type in REMOTE_PREFIXES else None
     return next((t for t in REMOTE_PREFIXES if _is_remote(t, value)), None)
+
+
+def _pillow_extensions():
+    Image.init()
+    return Image.EXTENSION
+
+
+def _can_localize_remote_image(value: str) -> bool:
+    """Whether a remote image can be decoded locally by BaseAPI/parse_file and Pillow."""
+    if _is_data_image(value):
+        header, sep, _ = value.partition(',')
+        mime = _guess_remote_mime(value)
+        return bool(sep and ';base64' in header.lower() and mime != 'image/svg+xml')
+    if not validators.url(value):
+        return False
+    suffix = os.path.splitext(urlsplit(value).path)[1].lower()
+    parse_mime = 'image/webp' if suffix == '.webp' else mimetypes.types_map.get(suffix)
+    return bool(parse_mime and parse_mime.startswith('image/') and suffix in _pillow_extensions())
+
+
+def _has_unfinished_think(content: str) -> bool:
+    """Whether an inline <think> reply ran out of tokens before producing any answer text."""
+    stripped = content.lstrip()
+    if not stripped.startswith('<think>'):
+        return False
+    if '</think>' not in stripped:
+        return True
+    return not stripped.split('</think>', 1)[1].strip()
 
 
 class MiniMaxAPI(BaseAPI):
     """MiniMax API wrapper supporting text, image, and native video inputs.
 
     ``convert_rgb=False`` preserves image mode and transparency using PNG
-    (JPEG for CMYK). Set it to ``True`` for RGB/JPEG encoding.
+    (JPEG for CMYK), including resized or converted ``data:image/`` inputs.
+    Set it to ``True`` for RGB/JPEG encoding.
+
+    ``reasoning_split`` (optional ``bool``) controls whether MiniMax separates
+    chain-of-thought into ``reasoning_details``/``reasoning_content`` instead
+    of inline ``<think>`` tags. Extra generation parameters (e.g. ``top_p`` or
+    ``--extra-body``) are forwarded to the chat completions payload.
+
+    Limitations:
+    - Remote ``http(s)://`` URLs are fetched by MiniMax servers directly (10 MB
+      per image, 50 MB per video) with no client download fallback. Local video
+      uploads support up to 512 MB and 30 minutes.
+    - ``fps`` comes from the model configuration rather than dataset ``fps`` or
+      ``nframe`` settings.
+    - Using ``MiniMax-*`` with ``--judge`` requires ``--judge-model-class MiniMaxAPI``.
     """
 
     is_api: bool = True
@@ -107,8 +165,15 @@ class MiniMaxAPI(BaseAPI):
         fps: float = None,
         video_detail: str = None,
         upload_timeout: int = 600,
+        reasoning_split: bool = None,
         **kwargs,
     ):
+        for unsupported in UNSUPPORTED_CLI_ARGS:
+            if kwargs.pop(unsupported, False):
+                logger.warning(f'MiniMaxAPI ignores unsupported argument `{unsupported}`.')
+        if fps is not None and fps <= 0:
+            raise ValueError(f'fps must be positive when set, got {fps!r}')
+
         self.model = model
         self.key = key or os.environ.get('MINIMAX_API_KEY')
         raw_base = (api_base or os.environ.get('MINIMAX_API_BASE') or os.environ.get('MINIMAX_BASE_URL')
@@ -125,6 +190,7 @@ class MiniMaxAPI(BaseAPI):
         self.fps = fps
         self.video_detail = video_detail
         self.upload_timeout = upload_timeout
+        self.reasoning_split = reasoning_split
         self._upload_lock = threading.Lock()
         self._uploaded_files = {}
         self._path_locks = {}
@@ -146,18 +212,20 @@ class MiniMaxAPI(BaseAPI):
     def _needs_local_copy(self, msg_type, value) -> bool:
         """Whether a remote image has to be resized, or converted from a format MiniMax rejects.
 
-        BaseAPI cannot localize an image whose type is not visible, so such a URL is sent as is.
+        URLs whose type is not visible or that BaseAPI/Pillow cannot decode locally are sent as is.
         """
         mime = _guess_remote_mime(value) if msg_type == 'image' else ''
         if not mime:
             return False
-        return self.img_size > 0 or mime not in SUPPORTED_IMAGE_MIMES
+        if not (self.img_size > 0 or mime not in SUPPORTED_IMAGE_MIMES):
+            return False
+        return _can_localize_remote_image(value)
 
     def preproc_content(self, inputs):
         """Keep remote image/video references unchanged and delegate the rest to BaseAPI.
 
-        BaseAPI downloads http(s) media and rejects mm_file:// and data:video values, although
-        MiniMax accepts all of them directly.
+        BaseAPI downloads http(s) media, converts data:image/ inputs to RGB via
+        decode_base64_to_image, and rejects mm_file:// and data:video values.
         """
         content_type = self.check_content(inputs)
         if content_type == 'dict' and _is_remote(inputs.get('type'), inputs.get('value')):
@@ -171,7 +239,9 @@ class MiniMaxAPI(BaseAPI):
                 msg_type, value = _infer_remote_type(item), item
             else:
                 msg_type, value = item.get('type'), item.get('value')
-            if _is_remote(msg_type, value) and not self._needs_local_copy(msg_type, value):
+            if _is_remote(msg_type, value) and (
+                _is_data_image(value) or not self._needs_local_copy(msg_type, value)
+            ):
                 result.append(dict(type=msg_type, value=value))
             else:
                 result.extend(super().preproc_content([item]))
@@ -208,7 +278,10 @@ class MiniMaxAPI(BaseAPI):
         if not (200 <= resp.status_code < 300):
             raise RuntimeError(f'MiniMax file upload failed ({resp.status_code}): {resp.text[:300]}')
 
-        payload = resp.json()
+        try:
+            payload = resp.json()
+        except ValueError as err:
+            raise RuntimeError(f'MiniMax file upload returned invalid JSON: {resp.text[:300]}') from err
         base_resp = payload.get('base_resp') or {}
         if base_resp.get('status_code') not in (None, 0):
             raise RuntimeError(f"MiniMax file upload error ({base_resp.get('status_code')}): "
@@ -220,18 +293,31 @@ class MiniMaxAPI(BaseAPI):
 
         return f'mm_file://{file_id}'
 
+    def _encode_pil_image(self, img: Image.Image) -> str:
+        """Encode an opened PIL image as a base64 data URL within max_file_size."""
+        fmt = 'JPEG' if self.convert_rgb or img.mode == 'CMYK' else 'PNG'
+        if fmt == 'JPEG' and img.mode not in ('RGB', 'L', '1', 'CMYK', 'YCbCr'):
+            img = img.convert('RGB')
+        header = f'data:{Image.MIME[fmt]};base64,'
+        b64 = encode_image_to_base64(
+            img,
+            target_size=self.img_size,
+            fmt=fmt,
+            max_file_size=max(1, int(self.max_file_size) - len(header)),
+            convert_rgb=self.convert_rgb,
+        )
+        return f'{header}{b64}'
+
     def _encode_image(self, image_path: str) -> str:
         """Encode a local image file as a base64 data URL."""
         with Image.open(image_path) as img:
-            fmt = 'JPEG' if self.convert_rgb or img.mode == 'CMYK' else 'PNG'
-            b64 = encode_image_to_base64(
-                img,
-                target_size=self.img_size,
-                fmt=fmt,
-                max_file_size=self.max_file_size,
-                convert_rgb=self.convert_rgb,
-            )
-        return f'data:{Image.MIME[fmt]};base64,{b64}'
+            return self._encode_pil_image(img)
+
+    def _encode_data_image(self, data_url: str) -> str:
+        """Re-encode a base64 image data URL in memory without losing transparency."""
+        _, _, encoded = data_url.partition(',')
+        with Image.open(io.BytesIO(base64.b64decode(encoded))) as img:
+            return self._encode_pil_image(img)
 
     def _prepare_content(self, items):
         """Convert VLMEvalKit message items into text or multimodal content blocks."""
@@ -249,7 +335,9 @@ class MiniMaxAPI(BaseAPI):
             if msg_type == 'text':
                 content.append({'type': 'text', 'text': value})
             elif msg_type == 'image':
-                if _is_remote('image', value):
+                if _is_data_image(value):
+                    image_url = self._encode_data_image(value) if self._needs_local_copy('image', value) else value
+                elif _is_remote('image', value):
                     image_url = value
                 else:
                     image_url = self._encode_image(value)
@@ -289,8 +377,17 @@ class MiniMaxAPI(BaseAPI):
         return messages
 
     def generate_inner(self, inputs, system_prompt=None, **kwargs):
+        kwargs.pop('dataset', None)
+        extra_body = kwargs.pop('extra_body', None)
+        if isinstance(extra_body, dict):
+            kwargs = {**extra_body, **kwargs}
+        for unsupported in UNSUPPORTED_CLI_ARGS:
+            if kwargs.pop(unsupported, False):
+                logger.warning(f'MiniMaxAPI ignores unsupported argument `{unsupported}`.')
+
         temperature = _clamp_temperature(kwargs.pop('temperature', self.temperature))
         max_tokens = kwargs.pop('max_tokens', self.max_tokens)
+        reasoning_split = kwargs.pop('reasoning_split', self.reasoning_split)
 
         try:
             messages = self._prepare_messages(inputs, system_prompt)
@@ -299,13 +396,16 @@ class MiniMaxAPI(BaseAPI):
                 logger.error(f'{type(err).__name__}: {err}')
             return -1, self.fail_msg, str(err)
 
-        payload = {
+        payload = {k: v for k, v in kwargs.items() if v is not None}
+        payload.update({
             'model': self.model,
             'messages': messages,
             'max_tokens': max_tokens,
-        }
+        })
         if temperature is not None:
             payload['temperature'] = temperature
+        if reasoning_split is not None:
+            payload['reasoning_split'] = bool(reasoning_split)
 
         try:
             response = requests.post(
@@ -342,9 +442,23 @@ class MiniMaxAPI(BaseAPI):
                     logger.error(f'MiniMaxAPI returned no choices: {response.text}')
                 return ret_code, answer, response
 
-            content = choices[0].get('message', {}).get('content')
+            choice = choices[0]
+            finish_reason = choice.get('finish_reason')
+            content = (choice.get('message') or {}).get('content')
             if isinstance(content, str) and content.strip():
-                answer = content.strip()
+                if finish_reason == 'length' and _has_unfinished_think(content):
+                    ret_code = -1
+                    if self.verbose:
+                        logger.error(
+                            f'MiniMaxAPI hit max_tokens={max_tokens} before finishing <think>: {response.text}'
+                        )
+                else:
+                    answer = content.strip()
+                    if finish_reason == 'length' and self.verbose:
+                        logger.warning(
+                            f'MiniMaxAPI response hit max_tokens={max_tokens} (finish_reason="length"); '
+                            'output may be truncated.'
+                        )
             else:
                 ret_code = -1
                 if self.verbose:
