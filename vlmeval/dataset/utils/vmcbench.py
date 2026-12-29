@@ -1,10 +1,21 @@
-import random
+import hashlib
 
 import numpy as np
 import pandas as pd
 
 
-def parse_multi_choice_response(response, all_choices, index2ans):
+def _fallback_choice(response, all_choices, row_key=None):
+    """Deterministic guess for an unparsable response.
+
+    Hashing (row_key, response) keeps rescoring the same predictions file
+    reproducible while spreading guesses across options; identical
+    responses on different rows still draw independently.
+    """
+    digest = hashlib.sha256(f'{row_key}|{response}'.encode()).digest()
+    return all_choices[int.from_bytes(digest[:8], 'big') % len(all_choices)]
+
+
+def parse_multi_choice_response(response, all_choices, index2ans, row_key=None):
     """
     Parse the prediction from the generated response.
     Return the predicted index e.g., A, B, C, D.
@@ -34,8 +45,8 @@ def parse_multi_choice_response(response, all_choices, index2ans):
                 candidates.append(index)
                 index_ans = False  # it's content ans.
 
-    if len(candidates) == 0:  # still not get answer, randomly choose one.
-        pred_index = random.choice(all_choices)
+    if len(candidates) == 0:  # still not get answer, guess deterministically.
+        pred_index = _fallback_choice(response, all_choices, row_key)
     elif len(candidates) > 1:
         start_indexes = []
         if index_ans:
@@ -70,7 +81,10 @@ def get_mc_score(row, use_parse=True):
             if chr(65 + i) in row and not pd.isna(row[chr(65 + i)]):
                 all_choices.append(chr(65 + i))
         index2ans = {index: row[index] for index in all_choices}
-        pred_index = parse_multi_choice_response(response, all_choices, index2ans)
+        row_key = row.get('index', row.name) if hasattr(row, 'get') else None
+        pred_index = parse_multi_choice_response(
+            response, all_choices, index2ans, row_key=row_key
+        )
     else:
         pred_index = row["output"]
     return int(pred_index == row["answer"])
