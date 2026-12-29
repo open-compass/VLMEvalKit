@@ -13,7 +13,7 @@ def text_to_int(text):
             return None
         return int(text) if 0 <= text <= 20 else None
 
-    text = str(text).lower()
+    text = str(text).lower().replace("\N{MINUS SIGN}", "-")
 
     number_words = {
         "zero": 0,
@@ -40,8 +40,8 @@ def text_to_int(text):
     }
 
     word_pattern = r"\b(" + "|".join(number_words.keys()) + r")\b"
-    # Keep signs/decimal parts attached so the numeric range check sees the whole value.
-    digit_pattern = r"(?<![\w.])[-+]?(?:20|1[0-9]|[0-9])(?:\.[0-9]+)?(?!\w|\.[0-9])"
+    # Keep signs and decimals attached, and skip the leading digits of counts like 1,000.
+    digit_pattern = r"(?<![\w.])[-+]?(?:20|1[0-9]|[0-9])(?:\.[0-9]+)?(?!\w|\.[0-9]|,[0-9]{3}\b)"
 
     combined_pattern = f"({digit_pattern}|{word_pattern})"
 
