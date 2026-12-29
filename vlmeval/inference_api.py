@@ -532,7 +532,8 @@ class APIEvalPipeline:
             model.set_dump_image(dataset.dump_image)
 
         use_custom_prompt = (
-            hasattr(model, 'use_custom_prompt')
+            not getattr(dataset, 'force_use_dataset_prompt', False)
+            and hasattr(model, 'use_custom_prompt')
             and model.use_custom_prompt(dataset_name)
         )
         if use_custom_prompt:

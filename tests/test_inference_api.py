@@ -94,6 +94,42 @@ class FakeCrashEvalDataset:
 
 class TestInferenceApiProcessHelpers(unittest.TestCase):
 
+    def test_image_prompt_priority(self):
+        api = _load_inference_api()
+        for force in (True, False, None):
+            with self.subTest(force=force), tempfile.TemporaryDirectory() as tmpdir:
+                dataset = mock.MagicMock(spec=['data', '__len__', '__getitem__', 'build_prompt'])
+                dataset.data = [{'index': 42}]
+                dataset.__len__.return_value = 1
+                dataset.__getitem__.return_value = dataset.data[0]
+                dataset.build_prompt.return_value = 'dataset prompt'
+                if force is not None:
+                    dataset.force_use_dataset_prompt = force
+                model = mock.Mock(spec=['use_custom_prompt', 'build_prompt'])
+                model.use_custom_prompt.return_value = True
+                model.build_prompt.return_value = 'model prompt'
+                cfg = api.DatasetConfig(
+                    dataset_name='Fake',
+                    dataset_obj=dataset,
+                    model_name='mock',
+                    model_obj=model,
+                    work_dir=tmpdir,
+                    result_file=str(Path(tmpdir) / 'pred.pkl'),
+                    judge_kwargs={},
+                )
+                pipeline = api.APIEvalPipeline([cfg], concurrency=1)
+                self.addCleanup(pipeline._shutdown_executors)
+                self.assertEqual(asyncio.run(pipeline._produce_image_tasks(cfg, {})), 1)
+                task = pipeline.queue.get_nowait()
+                if force:
+                    self.assertEqual(task.prompt_struct, 'dataset prompt')
+                    model.use_custom_prompt.assert_not_called()
+                    model.build_prompt.assert_not_called()
+                else:
+                    self.assertEqual(task.prompt_struct, 'model prompt')
+                    model.use_custom_prompt.assert_called_once_with('Fake')
+                    dataset.build_prompt.assert_not_called()
+
     def test_worker_error_finishes_pipeline_and_preserves_successful_samples(self):
         api = _load_inference_api()
         for run_eval in (True, False):
