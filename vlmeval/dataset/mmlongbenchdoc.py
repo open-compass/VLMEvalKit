@@ -17,7 +17,7 @@ from vlmeval.dataset.utils.judge_cache import (get_judge_cache_file, get_judge_d
                                                get_judge_score_file, load_judge_cache,
                                                run_cached_tasks)
 from vlmeval.smp import (decode_base64_to_image_file, dump, encode_image_to_base64, get_logger,
-                         listinstr, load, read_ok, toliststr)
+                         listinstr, load, longest_key_in, read_ok, toliststr)
 from .image_base import ImageBaseDataset
 
 logger = get_logger(__name__)
@@ -477,7 +477,7 @@ class MMLongBenchDoc(ImageBaseDataset):
 
         self.is_api = True if listinstr(['GPT4'], model_name) else False
         self.max_pages = 120
-        concat_num, column_num = self.SUPPORTED_MODELS.get(model_name)
+        concat_num, column_num = self.SUPPORTED_MODELS[longest_key_in(self.model_list, model_name)]
         self.concat_num = concat_num
         self.column_num = column_num
 
