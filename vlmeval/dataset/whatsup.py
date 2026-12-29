@@ -1,0 +1,105 @@
+"""Four-way caption selection on the What's Up controlled images."""
+
+import random
+import re
+from pathlib import Path
+
+import pandas as pd
+
+from vlmeval.smp import dump, get_intermediate_file_path, load
+from .image_mcq import ImageMCQDataset
+
+
+class WhatsUp(ImageMCQDataset):
+    """Controlled A and B from https://github.com/amitakamath/whatsup_vlms."""
+
+    DEFAULT_JUDGE_MODEL = 'exact_matching'
+    PASS_K_HIT_COL = 'hit'
+    SUBSETS = {
+        'A': ('controlled_images', ('left_of', 'right_of', 'on', 'under')),
+        'B': ('controlled_clevr', ('left_of', 'right_of', 'in-front_of', 'behind')),
+    }
+
+    @classmethod
+    def supported_datasets(cls):
+        return ['WhatsUp']
+
+    def load_data(self, dataset):
+        rows = []
+        root = Path(self.img_root)
+        for subset, (folder, relations) in self.SUBSETS.items():
+            path = root / f'{folder}_dataset.json'
+            if not path.is_file():
+                raise FileNotFoundError(f'Missing {path}. See docs/en/WhatsUp.md for data preparation.')
+            for item in load(str(path)):
+                name = Path(item['image_path']).name
+                subject, *middle, obj = Path(name).stem.split('_')
+                relation = '_'.join(middle)
+                captions = item['caption_options']
+                if relation not in relations or len(captions) != 4 or len(set(captions)) != 4:
+                    raise ValueError(f'Invalid WhatsUp example: {name}')
+
+                # Source annotations put the correct caption first. Give all four
+                # views of a pair the same ordering, independent of that label.
+                pair = f'{subject}_{obj}'
+                order = sorted(captions)
+                random.Random(f'{subset}/{pair}').shuffle(order)
+                rows.append({
+                    'index': len(rows),
+                    'category': subset,
+                    'object_pair': pair,
+                    'relation': relation,
+                    'image_path': str(root / folder / name),
+                    'question': 'Which caption best describes the image? Answer with only the option letter.',
+                    **dict(zip('ABCD', order)),
+                    'answer': 'ABCD'[order.index(captions[0])],
+                })
+        return pd.DataFrame(rows)
+
+    def build_prompt(self, line):
+        messages = super().build_prompt(line)
+        image = messages[0]['value']
+        if not Path(image).is_file():
+            raise FileNotFoundError(f'Missing {image}. Extract both WhatsUp image archives in {self.img_root}.')
+        return messages
+
+    @staticmethod
+    def _choice(row):
+        text = str(row['prediction']).strip().rstrip('.').strip()
+        match = re.fullmatch(r'(?:the answer is |answer:\s*)?(?:\(([A-D])\)|([A-D]))', text, re.I)
+        if match:
+            return (match[1] or match[2]).upper()
+        return next((key for key in 'ABCD' if text.casefold() == row[key].casefold()), None)
+
+    def evaluate(self, eval_file, **judge_kwargs):
+        predictions = load(eval_file).set_index('index')['prediction']
+        if predictions.empty or not predictions.index.is_unique:
+            raise ValueError('Expected nonempty WhatsUp predictions with unique indices.')
+        data = self.data.set_index('index').loc[predictions.index].copy()
+        data['prediction'] = predictions
+        data['choice'] = data.apply(self._choice, axis=1)
+        data['hit'] = data['choice'] == data['answer']
+
+        rows = []
+        for subset, group in data.groupby('category'):
+            views = group.pivot(index='object_pair', columns='relation', values='hit')
+            relations = self.SUBSETS[subset][1]
+            if set(views.columns) != set(relations) or views.isna().any().any():
+                raise ValueError('WhatsUp requires all four views of each evaluated object pair.')
+            views = views[list(relations)]
+            horizontal = views.iloc[:, :2].all(axis=1)
+            other = views.iloc[:, 2:].all(axis=1)
+            rows.append({
+                'Category': subset,
+                'Overall': group['hit'].mean() * 100,
+                'Pair': (horizontal.mean() + other.mean()) * 50,
+                'Set': views.all(axis=1).mean() * 100,
+            })
+
+        # The paper macro-averages the two subsets, which differ in size.
+        result = pd.DataFrame(rows).set_index('Category')
+        result.loc['Overall'] = result.mean()
+        result = result.reset_index()
+        dump(data.reset_index(), get_intermediate_file_path(eval_file, '_results'))
+        dump(result, get_intermediate_file_path(eval_file, '_acc', 'csv'))
+        return result

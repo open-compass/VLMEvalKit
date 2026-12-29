@@ -198,6 +198,7 @@ from .vlrmbench import VLRMBench
 from .vrbench import VRBenchDataset
 from .vsibench import VsiBench, VsiSuperCount, VsiSuperRecall
 from .vue_tr import VUETR
+from .whatsup import WhatsUp
 from .wiki_vqa_bench import WikiVQABench
 from .wildprobe import WildprobeDataset
 from .wildvision import WildVision
@@ -372,7 +373,7 @@ IMAGE_DATASET = [
 IMAGE_DATASET += [
     MindCubeBench, EmbSpatialBench, ViewSpatialBench, MMSIBench, SiteBenchImage,
     SparBench, SpatialVizBench, SpatialDISE, StareBench, OmniSpatialBench, ERQABench, RoboSpatialBench, RefSpatialBench,  # noqa: E501
-    SPBench, ERIQBench, DA2K, SpatialSceneBench
+    SPBench, ERIQBench, DA2K, SpatialSceneBench, WhatsUp
 ]
 
 VIDEO_DATASET = [
