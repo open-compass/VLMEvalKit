@@ -30,6 +30,8 @@ pip install -e .
   OPENAI_API_BASE=
   # StepAI API
   STEPAI_API_KEY=
+  # 火山方舟 / Doubao API（设置 DOUBAO_VL_KEY 或 ARK_API_KEY）
+  ARK_API_KEY=
   # REKA API
   REKA_API_KEY=
   # GLMV API
