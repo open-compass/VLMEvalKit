@@ -1,6 +1,6 @@
 # SugarCrepe
 
-[SugarCrepe](https://arxiv.org/abs/2306.14610) tests whether a model can distinguish a correct caption from a plausible distractor for the same image. This adapter uses the authors' [two-order generative protocol](https://github.com/RAIVNLab/sugar-crepe/tree/0047054b243992f0fad63d6f64f7544862daf846/gpt-4v-results). Each image-caption pair produces two prompts, with the correct caption first and then second. Both prompts ask for a numbered choice.
+[SugarCrepe](https://arxiv.org/abs/2306.14610) tests whether a model can distinguish a correct caption from a plausible distractor for the same image. This adapter uses the authors' [two-order generative protocol](https://github.com/RAIVNLab/sugar-crepe/tree/0047054b243992f0fad63d6f64f7544862daf846/gpt-4v-results). Each image-caption pair produces two prompts, with the correct caption first and then second. Both prompts ask for a numbered choice. The dataset supplies the prompt so model-specific VQA templates cannot append extra instructions to either order.
 
 ## Run
 

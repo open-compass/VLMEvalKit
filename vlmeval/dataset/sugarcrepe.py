@@ -15,6 +15,7 @@ class SugarCrepe(ImageBaseDataset):
     """See https://github.com/RAIVNLab/sugar-crepe/tree/main/gpt-4v-results."""
 
     TYPE = 'VQA'
+    force_use_dataset_prompt = True
     PASS_K_HIT_COL = 'hit'
     REVISION = '0047054b243992f0fad63d6f64f7544862daf846'
     SPLITS = {
