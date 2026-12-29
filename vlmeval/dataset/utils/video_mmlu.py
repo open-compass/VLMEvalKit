@@ -139,23 +139,16 @@ def prepare_response_prompt(item):
 
 
 def prepare_score_prompt(item):
-    """
-    Prepare messages for score evaluation
-
-    Args:
-        item: DataFrame row containing question, answer, and prediction
-
-    Returns:
-        list: List of message dictionaries for the model
-    """
-    # Convert Series to dictionary if needed
+    """Build a judge prompt for a direct QA prediction or a caption-derived answer."""
     if isinstance(item, pd.Series):
         item = item.to_dict()
 
+    # In the caption task, prediction is the caption and pred_response answers the question.
+    prediction = item['pred_response'] if 'pred_response' in item else item['prediction']
     prompt = f"""Please evaluate the following video-based question-answer pair:\n\n
             Question: {item['question']}\n
             Correct Answer: {item['answer']}\n
-            Predicted Answer: {item['pred_response']}\n\n
+            Predicted Answer: {prediction}\n\n
             Provide your evaluation only as a yes/no and score where the score is an integer value between 0 and 5, with 5 indicating the highest meaningful match.
             Please generate the response in the form of a Python dictionary string with keys 'pred' and 'score', where value of 'pred' is  a string of 'yes' or 'no' and value of 'score' is in INTEGER, not STRING.
             DO NOT PROVIDE ANY OTHER OUTPUT TEXT OR EXPLANATION. Only provide the Python dictionary string.
