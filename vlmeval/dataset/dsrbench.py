@@ -59,12 +59,9 @@ Respond with only the letter (A, B, C, or D) of the correct option.
     def download_dsrbench(self, repo_id):
         cache_path = get_cache_path(repo_id)
         SENTINEL_NAME = '.dsrbench_extracted'
-        raw_data_dir = os.path.join(cache_path, "raw_data")
+        raw_data_dir = os.path.join(cache_path, "raw_data") if cache_path else None
 
-        if (cache_path and os.path.isdir(cache_path)
-                and os.path.isfile(os.path.join(raw_data_dir, SENTINEL_NAME))):
-            pass
-        else:
+        if not raw_data_dir or not os.path.isfile(os.path.join(raw_data_dir, SENTINEL_NAME)):
             def _write_sentinel(sentinel_path, text='ok'):
                 tmp = sentinel_path + '.tmp'
                 with open(tmp, 'w', encoding='utf-8') as f:
