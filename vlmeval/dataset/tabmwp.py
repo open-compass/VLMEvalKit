@@ -14,6 +14,7 @@ class TabMWP(ImageBaseDataset):
     """Table math word problems from https://github.com/lupantech/PromptPG."""
 
     TYPE = 'VQA'
+    force_use_dataset_prompt = True
     PASS_K_HIT_COL = 'hit'
 
     @classmethod
