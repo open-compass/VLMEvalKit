@@ -61,7 +61,10 @@ Respond with only the letter (A, B, C, or D) of the correct option.
         SENTINEL_NAME = '.dsrbench_extracted'
         raw_data_dir = os.path.join(cache_path, "raw_data") if cache_path else None
 
-        if not raw_data_dir or not os.path.isfile(os.path.join(raw_data_dir, SENTINEL_NAME)):
+        if (cache_path and os.path.isdir(cache_path)
+                and os.path.isfile(os.path.join(raw_data_dir, SENTINEL_NAME))):
+            pass
+        else:
             def _write_sentinel(sentinel_path, text='ok'):
                 tmp = sentinel_path + '.tmp'
                 with open(tmp, 'w', encoding='utf-8') as f:
