@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 from huggingface_hub import hf_hub_download
 
-from vlmeval.smp import LMUDataRoot, dump, load, md5, read_ok
+from vlmeval.smp import LMUDataRoot, dump, load_prediction_file, md5, read_ok
 from .image_base import ImageBaseDataset
 from .utils.judge_cache import (get_judge_cache_file, get_judge_detail_file, get_judge_score_file,
                                 load_judge_cache, run_cached_tasks)
@@ -265,7 +265,7 @@ class GDPPDF(ImageBaseDataset):
         ]
 
     def evaluate(self, eval_file, **judge_kwargs):
-        predictions = load(eval_file)
+        predictions = load_prediction_file(eval_file)
         predictions['index'] = predictions['index'].astype(str)
         metadata = self.data.copy()
         metadata['index'] = metadata['index'].astype(str)

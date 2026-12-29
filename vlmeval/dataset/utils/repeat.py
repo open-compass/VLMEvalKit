@@ -29,7 +29,8 @@ import numpy as np
 import pandas as pd
 from pandas.api.types import is_bool_dtype, is_numeric_dtype
 
-from vlmeval.smp import d2df, dump, get_intermediate_file_path, get_logger, load
+from vlmeval.smp import (d2df, dump, get_intermediate_file_path, get_logger, load,
+                         load_prediction_file)
 
 logger = get_logger(__name__)
 
@@ -191,7 +192,7 @@ class RepeatedDataset:
     # ------------------------------------------------------------------ evaluation
     def evaluate(self, eval_file, **judge_kwargs):
         n_runs, inner = self.n_runs, self._inner
-        preds = load(eval_file)
+        preds = load_prediction_file(eval_file)
         absent = [c for c in (ORIG_INDEX, SAMPLE_ID) if c not in preds]
         if absent:
             raise ValueError(f'{eval_file} lacks {absent}; it was not produced by a {n_runs}-run dataset')
