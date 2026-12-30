@@ -4,6 +4,7 @@ from collections import defaultdict
 import pandas as pd
 
 from vlmeval.smp import load
+from .mathv import _safe_numeric_eval
 
 try:
     try:
@@ -15,7 +16,6 @@ except Exception as e:
     logging.critical(f'{type(e)}: {e}')
     logging.critical('Please install latex2sympy2-extended by running "pip install latex2sympy2-extended"')
     raise e
-
 
 FAIL_MSG = 'Failed to obtain answer via API.'
 
@@ -30,8 +30,8 @@ def is_equal(asw: str, gt_asw: str) -> bool:
     if gt_asw == asw:
         return True
     try:
-        a = eval(gt_asw)
-        b = eval(asw)
+        a = _safe_numeric_eval(gt_asw)
+        b = _safe_numeric_eval(asw)
         if abs(a - b) < 1e-6:
             return True
     except Exception:
@@ -39,9 +39,12 @@ def is_equal(asw: str, gt_asw: str) -> bool:
     try:
         a = latex2sympy(gt_asw)
         b = latex2sympy(asw)
-        if abs(eval(str(a)) - eval(str(b))) < 1e-6:
-            return True
-        if abs(a - b) < 1e-6:
+        try:
+            if abs(a - b) < 1e-6:
+                return True
+        except Exception:
+            pass
+        if abs(float(a.evalf()) - float(b.evalf())) < 1e-6:
             return True
     except Exception:
         pass
