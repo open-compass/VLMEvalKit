@@ -149,7 +149,7 @@ class TimeLensBench(VideoBaseDataset):
         data = load(eval_file)
         if isinstance(data, list):
             data = pd.DataFrame(data)
-        ious, parsed = [], []
+        ious, parsed, rows = [], [], []
         for _, row in data.iterrows():
             gt = row['answer']
             gt = json.loads(gt) if isinstance(gt, str) else list(gt)
@@ -157,6 +157,7 @@ class TimeLensBench(VideoBaseDataset):
             # The official evaluation scores the first (rounded) predicted span only.
             parsed.append(json.dumps(spans[0]) if spans else '')
             ious.append(tg.temporal_iou(spans[0], gt) if spans else 0.0)
+            rows.append((spans[0] if spans else None, gt, row.get('duration')))
         data['pred_span'] = parsed
         data['iou'] = ious
 
@@ -165,6 +166,12 @@ class TimeLensBench(VideoBaseDataset):
         metrics = {k: round(v, 2) for k, v in metrics.items()}
         metrics['num_samples'] = len(ious)
         metrics['num_unparsed'] = int(sum(1 for p in parsed if not p))
+        # Diagnostics next to mIoU (the reported metric is unchanged). They need the video duration, which
+        # _build_tsv stores; files without it skip them.
+        if rows and all(pd.notna(d) and float(d) > 0 for _, _, d in rows):
+            data['ciou'] = [tg.centred_iou(p, gt, d) for p, gt, d in rows]
+            extra = tg.floor_metrics(rows, metrics['mIoU'])
+            metrics.update({k: round(v, 4 if k in ('floor_norm_mIoU', 'len_err') else 2) for k, v in extra.items()})
 
         dump(data, get_intermediate_file_path(eval_file, '_judge', 'xlsx'))
         dump(metrics, get_intermediate_file_path(eval_file, '_score', 'json'))
