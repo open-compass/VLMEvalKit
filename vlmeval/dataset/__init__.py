@@ -195,6 +195,7 @@ from .vladbench import VLADBench
 from .vlm2bench import VLM2Bench
 from .vlmbias import VLMBias
 from .vlrmbench import VLRMBench
+from .vqa_rad import VQA_RAD
 from .vrbench import VRBenchDataset
 from .vsibench import VsiBench, VsiSuperCount, VsiSuperRecall
 from .vue_tr import VUETR
@@ -345,6 +346,7 @@ IMAGE_DATASET = [
     ScreenSpotV2, OSWorld_G, PointerBench, VBGD, MMIFEval, Spatial457, VisuLogic, CVBench,
     PathVQA_VAL,
     PathVQA_TEST, TDBench, TDBenchGrounding, MicroBench, CharXiv, OmniMedVQA,
+    VQA_RAD,
     WildDocBenchmark, MSEarthMCQ, OCR_Reasoning, PhyX, VLMBlind, CountBenchQA,
     ZEROBench, SCAM, Omni3DBench, TallyQA, _3DSRBench, BMMR, AffordanceDataset,
     MMEReasoning, GOBenchDataset, SFE, ChartMimic, MMVMBench, XLRSBench,
