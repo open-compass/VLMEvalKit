@@ -28,10 +28,12 @@ The `_results` file contains per-problem hit flags. The `_acc.csv` file reports 
 
 ## Reproduce the scorer check
 
-After preparing the data, run the following from the repository root. This checks the authors' extracted predictions against their per-problem verdicts. It needs no model, image decoding or paid judge.
+The four archived GPT-3 runs match all 30,744 per-problem verdicts. The PromptPG run agrees on 7,685 of 7,686. For problem 4281 the [reference normalizer](https://github.com/lupantech/PromptPG/blob/5a1a52214521590b075f545b76a4f5ce666345e3/run_gpt3_rl/utilities.py#L88-L116) leaves `$255.00$` as the string `255.00`, which differs from `255`. This adapter compares the numeric values and awards credit (5,398 vs. 5,397 correct).
+
+To check the extracted predictions from the pinned revision, run the following from the repository root. Only the test annotations and archived predictions are needed.
 
 ```bash
-git -C "$LMUData/PromptPG" sparse-checkout add /results/gpt3/exp1_test_TQ-A_0_seed_2.json
+git -C "$LMUData/PromptPG" sparse-checkout add /results/gpt3/ /results/gpt3_rl/
 python - <<'PY'
 import json
 import os
@@ -43,18 +45,24 @@ import pandas as pd
 from vlmeval.dataset import build_dataset
 from vlmeval.smp import get_intermediate_file_path, load
 
-archive = Path(os.environ["LMUData"]) / "PromptPG/results/gpt3/exp1_test_TQ-A_0_seed_2.json"
-records = json.loads(archive.read_text())["results"]
+root = Path(os.environ["LMUData"]) / "PromptPG/results"
+archives = sorted(root.glob("gpt3/*.json")) + sorted(root.glob("gpt3_rl/*.json"))
+assert len(archives) == 5
 dataset = build_dataset("TabMWP")
-assert set(dataset.data["index"]) == {int(pid) for pid in records}
-with tempfile.TemporaryDirectory() as tmp:
-    path = str(Path(tmp) / "predictions.tsv")
-    rows = [(int(pid), row["prediction"]) for pid, row in records.items()]
-    pd.DataFrame(rows, columns=["index", "prediction"]).to_csv(path, sep="\t", index=False)
-    print(dataset.evaluate(path))
-    detail = load(get_intermediate_file_path(path, "_results"))
-    hits = detail.set_index("index")["hit"].to_dict()
-    assert hits == {int(pid): row["true_false"] for pid, row in records.items()}
-    assert sum(hits.values()) == 4428
+for archive in archives:
+    records = json.loads(archive.read_text())["results"]
+    assert set(dataset.data["index"]) == {int(pid) for pid in records}
+    with tempfile.TemporaryDirectory() as tmp:
+        path = str(Path(tmp) / "predictions.tsv")
+        rows = [(int(pid), row["prediction"]) for pid, row in records.items()]
+        pd.DataFrame(rows, columns=["index", "prediction"]).to_csv(path, sep="\t", index=False)
+        dataset.evaluate(path)
+        detail = pd.DataFrame(load(get_intermediate_file_path(path, "_results")))
+        hits = detail.set_index("index")["hit"].to_dict()
+        expected = {int(pid): row["true_false"] for pid, row in records.items()}
+        assert hits.keys() == expected.keys()
+        differences = {i: (expected[i], hit) for i, hit in hits.items() if hit != expected[i]}
+        assert differences == ({4281: (False, True)} if archive.parent.name == "gpt3_rl" else {})
+        print(archive.name, sum(hits.values()), differences)
 PY
 ```

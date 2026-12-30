@@ -92,6 +92,12 @@ def test_numeric_answers(dataset, prediction, expected):
     assert TabMWP._correct(row) is expected
 
 
+def test_currency_in_math_delimiters():
+    row = dict(choices=[], unit='$', answer='255')
+    assert TabMWP._correct(dict(row, prediction='$255.00$'))
+    assert not TabMWP._correct(dict(row, prediction='$255.01$'))
+
+
 @pytest.mark.parametrize('prediction, expected', [
     ('B', True),
     ('(b)', True),
