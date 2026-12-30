@@ -38,7 +38,7 @@ def extract_numerical_answer(text):
 
     final_answer_patterns = [
         r"(?:FINAL\s+ANSWER|Final\s+Answer)\s*[:\-=]?\s*\$?\s*(" + number + r")",
-        r"\\boxed\\{(" + number + r")\\}",  # noqa: W605
+        r"\\boxed\{(" + number + r")\}",
         r"####\s*\$?\s*(" + number + r")",
         r"(?:The\s+)?(?:[Aa]nswer|result)\s+is\s*[:\-=]?\s*\$?\s*(" + number + r")",
         r"答案\s*[:\-=]?\s*\$?\s*(" + number + r")",
