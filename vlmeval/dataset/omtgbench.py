@@ -102,13 +102,13 @@ def calculate_iou(seg1, seg2):
 
 
 def merge_segments(segments):
-    """Merge overlapping periods"""
+    """Merge touching or overlapping periods without changing the segments used for matching."""
     if not segments:
         return []
     sorted_segs = sorted(segments, key=lambda x: x[0])
-    merged = [sorted_segs[0]]
-    for s, e in sorted_segs[1:]:
-        if s <= merged[-1][1]:  # 合并相邻或重叠
+    merged = []
+    for s, e in sorted_segs:
+        if merged and s <= merged[-1][1]:  # 合并相邻或重叠
             merged[-1][1] = max(merged[-1][1], e)
         else:
             merged.append([s, e])
