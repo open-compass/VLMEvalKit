@@ -166,6 +166,8 @@ class BaseAPI:
         # merge kwargs
         kwargs = cp.deepcopy(self.default_kwargs)
         kwargs.update(kwargs1)
+        if self.system_prompt and not any(msg['role'] == 'system' for msg in messages):
+            kwargs.setdefault('system_prompt', self.system_prompt)
 
         answer = None
         # a very small random delay [0s - 0.5s]
