@@ -7,7 +7,8 @@ from collections import defaultdict
 import numpy as np
 import pandas as pd
 
-from vlmeval.smp import cn_string, d2df, dump, get_logger, istype, load
+from vlmeval.smp import (cn_string, d2df, dump, get_logger, get_pred_file_format, istype, load,
+                         timestr)
 from vlmeval.smp.vlm import build_option_str
 from vlmeval.utils import can_infer, can_infer_lego, track_progress_rich
 
@@ -70,6 +71,14 @@ def MMMU_preproc(data):
     logger.info(f'During MMMU_preproc in Evaluation, {cnt} open questions are re-formulated to multi-choice ones. ')
     data['A'] = As
     data['B'] = Bs
+    return data
+
+
+def load_mcq_table(path, columns):
+    data = load(path)
+    if isinstance(data, list):
+        # JSON records need the original columns when the result is empty.
+        return pd.DataFrame.from_records(data, columns=columns)
     return data
 
 
@@ -525,7 +534,9 @@ def mcq_circular_eval(model, data, meta, nproc, result_file, dataset_name=None):
     data = data[data['index'].isin(answer_map)]
     data['GT'] = [answer_map[idx] for idx in data['index']]
 
-    data_main = data[data['index'] == data['g_index']].reset_index(drop=True)
+    data['tmp_flag'] = [x == y for x, y in zip(data['index'], data['g_index'])]
+    data_main = data[data['tmp_flag']]
+    data_main.pop('tmp_flag')
 
     data_groups = []
     for i in range(len(data_main)):
@@ -568,6 +579,10 @@ def mcq_circular_eval(model, data, meta, nproc, result_file, dataset_name=None):
                 if k not in result:
                     result[k] = v
 
+    tmp_ext = get_pred_file_format()
+    tmp_pth = f'/tmp/{timestr()}.{tmp_ext}'
+    dump(data_main, tmp_pth)
+    data_main = load_mcq_table(tmp_pth, data_main.columns)
     indices = data_main['index']
     data_main['hit'] = [result[i]['hit'] for i in indices]
     data_main['log'] = [result[i]['log'] for i in indices]

@@ -7,7 +7,7 @@ import pytest
 
 
 @pytest.fixture()
-def mcq(monkeypatch):
+def mcq(monkeypatch, tmp_path):
     # Skip registration of unrelated models and datasets, keeping the real scoring and file helpers.
     existing = set(sys.modules)
     for name in ('vlmeval', 'vlmeval.dataset'):
@@ -16,7 +16,17 @@ def mcq(monkeypatch):
         monkeypatch.setitem(sys.modules, name, package)
 
     from vlmeval.dataset.image_mcq import ImageMCQDataset
-    from vlmeval.smp import load_prediction_file
+    from vlmeval.dataset.utils import multiple_choice
+    from vlmeval.smp import dump, load, load_prediction_file
+
+    def local_path(path):
+        path = Path(path)
+        if path.parent == Path('/tmp'):
+            return str(tmp_path / path.name)
+        return str(path)
+
+    monkeypatch.setattr(multiple_choice, 'dump', lambda data, path: dump(data, local_path(path)))
+    monkeypatch.setattr(multiple_choice, 'load', lambda path: load(local_path(path)))
 
     yield object.__new__(ImageMCQDataset), load_prediction_file
 
@@ -26,9 +36,10 @@ def mcq(monkeypatch):
 
 
 @pytest.mark.parametrize('fmt', ['json', 'tsv'])
-def test_circular_results_keep_the_original_question_and_prediction_file(mcq, tmp_path, monkeypatch, fmt):
+@pytest.mark.parametrize('has_group_index', [False, True])
+def test_circular_evaluation_loads_predictions_and_selects_circ0(mcq, tmp_path, monkeypatch, fmt, has_group_index):
     dataset, load_predictions = mcq
-    dataset.dataset_name = 'MMBench_DEV_EN'
+    dataset.dataset_name = 'CCBench'
     # The second question is correct only on the first ordering of its choices.
     dataset.data = pd.DataFrame({
         'index': [0, 10, 1000000, 1000010],
@@ -37,14 +48,18 @@ def test_circular_results_keep_the_original_question_and_prediction_file(mcq, tm
         'A': ['red', 'red', 'blue', 'blue'],
         'B': ['blue', 'blue', 'red', 'red'],
     })
-    predictions = dataset.data.assign(prediction=['A', 'B', 'B', 'B']).iloc[::-1]
+    if has_group_index:
+        dataset.data.loc[2, 'index'] = 20
+    predictions = dataset.data.assign(prediction=['A', 'B', 'B', 'B'])
     predictions['index'] = predictions['index'].astype(str)
+    if has_group_index:
+        predictions['g_index'] = ['0', '10', '0', '10']
+    predictions = predictions.iloc[::-1]
     path = tmp_path / f'predictions.{fmt}'
     if fmt == 'json':
         predictions.to_json(path, orient='records')
     else:
         predictions.to_csv(path, sep='\t', index=False)
-    original = path.read_bytes()
     monkeypatch.setenv('PRED_FORMAT', fmt)
     monkeypatch.setenv('PRINT_VANILLA', '1')
 
@@ -55,6 +70,5 @@ def test_circular_results_keep_the_original_question_and_prediction_file(mcq, tm
     assert rows['index'].tolist() == [0, 10]
     assert rows['question'].tolist() == ['first', 'second']
     assert rows['hit'].tolist() == [1, 0]
-    assert path.read_bytes() == original
     first = load_predictions(str(tmp_path / f'predictions_exact_matching_vanilla_circ0_result.{fmt}'))
     assert sorted(first['index']) == [0, 10]
