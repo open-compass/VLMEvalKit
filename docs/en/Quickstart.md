@@ -36,6 +36,8 @@ To infer with API models (GPT-4v, Gemini-Pro-V, etc.) or use LLM APIs as the **j
   OPENAI_API_BASE=
   # StepAI API
   STEPAI_API_KEY=
+  # Volcano Ark / Doubao API (DOUBAO_VL_KEY or ARK_API_KEY)
+  ARK_API_KEY=
   # REKA API
   REKA_API_KEY=
   # GLMV API
