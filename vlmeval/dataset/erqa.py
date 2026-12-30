@@ -158,7 +158,8 @@ class ERQADataset(ImageVQADataset):
         # Calculate accuracy for each sample
         results = []
         for idx, row in data.iterrows():
-            pred = str(row.get('prediction', '')).strip().lower()
+            # Drop periods as the official eval_harness.py does, so that 'B.' matches 'B'
+            pred = str(row.get('prediction', '')).replace('.', '').strip().lower()
             answer = str(row.get('answer', '')).strip().lower()
 
             # Simple exact match (can be enhanced with LLM-based evaluation)
