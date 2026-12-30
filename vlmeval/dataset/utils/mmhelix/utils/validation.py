@@ -6,7 +6,7 @@ def puzzle_15_check(initial_state, model_input):
         try:
             import ast
             initial_state = ast.literal_eval(initial_state)
-        except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+        except Exception:
             return False
 
     if isinstance(model_input, str):
@@ -17,6 +17,7 @@ def puzzle_15_check(initial_state, model_input):
             moves_type = "tiles"
         except ValueError:
             # If not number tiles, try to extract directions using regex
+            # This pattern matches "up", "down", "left", "right" regardless of surrounding characters
             direction_pattern = re.compile(r'\b(up|down|left|right)\b', re.IGNORECASE)
             directions = direction_pattern.findall(model_input.lower())
 
@@ -91,9 +92,10 @@ def puzzle_15_check(initial_state, model_input):
                 # Move the tile to the right of the empty space leftward
                 if empty_pos[1] < 3:  # Ensure there's a column to the right
                     new_pos = (empty_pos[0], empty_pos[1] + 1)
-            elif move == "right" and empty_pos[1] > 0:
+            elif move == "right":
                 # Move the tile to the left of the empty space rightward
-                new_pos = (empty_pos[0], empty_pos[1] - 1)
+                if empty_pos[1] > 0:  # Ensure there's a column to the left
+                    new_pos = (empty_pos[0], empty_pos[1] - 1)
 
             if not new_pos:
                 return False
