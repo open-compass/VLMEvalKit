@@ -631,6 +631,7 @@ def convert_workbook(
     strict_predictions: bool = False,
     errors_output: str | Path | None = None,
 ) -> ConversionSummary:
+    canonical_track = normalize_track(track)
     input_resolved = Path(input_path).expanduser().resolve()
     output_resolved = Path(output_path).expanduser().resolve()
     errors_resolved = (
@@ -668,8 +669,7 @@ def convert_workbook(
                     f"could not read sheet {sheet_name!r}: {error}"
                 ) from error
             sheet_records, sheet_issues = convert_dataframe(
-                dataframe,
-                track=track,
+                dataframe.assign(track=canonical_track),
                 sheet=sheet_name,
                 id_suffix=id_suffix,
             )
