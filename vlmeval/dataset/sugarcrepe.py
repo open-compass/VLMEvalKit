@@ -7,7 +7,8 @@ from pathlib import Path
 import pandas as pd
 from filelock import FileLock
 
-from vlmeval.smp import LMUDataRoot, download_file, dump, get_intermediate_file_path, load, md5
+from vlmeval.smp import LMUDataRoot, download_file, dump, load, md5
+from vlmeval.smp.file import get_intermediate_file_path, load_prediction_file
 from .image_base import ImageBaseDataset
 
 
@@ -47,13 +48,14 @@ class SugarCrepe(ImageBaseDataset):
             for key, item in load(path).items():
                 pos, neg = item['caption'], item['negative_caption']
                 for answer, first, second in [('(1)', pos, neg), ('(2)', neg, pos)]:
+                    question = (f'Which caption best describes the image?\n(1) {first}\n (2) {second}\n'
+                                'Output (1) or (2).')
                     rows.append({
                         'index': len(rows),
                         'category': split,
                         'pair_id': f'{split}_{key}',
                         'image_path': osp.join(self.img_root, item['filename']),
-                        'question': (f'Which caption best describes the image?\n(1) {first}\n (2) {second}\n'
-                                     'Output (1) or (2).'),
+                        'question': question,
                         'answer': answer,
                     })
         return pd.DataFrame(rows)
@@ -73,7 +75,7 @@ class SugarCrepe(ImageBaseDataset):
         return choices.pop() if len(choices) == 1 else None
 
     def evaluate(self, eval_file, **judge_kwargs):
-        predictions = load(eval_file).set_index('index')['prediction']
+        predictions = load_prediction_file(eval_file).set_index('index')['prediction']
         if not predictions.index.is_unique:
             raise ValueError('Duplicate SugarCrepe prediction index.')
         data = self.data.set_index('index').loc[predictions.index].copy()

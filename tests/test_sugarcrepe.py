@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from vlmeval.dataset.sugarcrepe import SugarCrepe
-from vlmeval.smp import md5
+from vlmeval.smp import dump, md5
 
 
 @pytest.fixture
@@ -14,10 +14,19 @@ def dataset(tmp_path, monkeypatch):
     root = tmp_path / 'SugarCrepe'
     root.mkdir()
     path = root / 'swap_obj.json'
-    path.write_text(json.dumps({
-        '0': {'filename': 'one.jpg', 'caption': 'cat on mat', 'negative_caption': 'mat on cat'},
-        '9': {'filename': 'two.jpg', 'caption': 'man on horse', 'negative_caption': 'horse on man'},
-    }))
+    path.write_text(
+        json.dumps({
+            '0': {
+                'filename': 'one.jpg',
+                'caption': 'cat on mat',
+                'negative_caption': 'mat on cat'
+            },
+            '9': {
+                'filename': 'two.jpg',
+                'caption': 'man on horse',
+                'negative_caption': 'horse on man'
+            },
+        }))
     monkeypatch.setattr(SugarCrepe, 'SPLITS', {'swap_obj': md5(str(path))})
     return SugarCrepe('SugarCrepe')
 
@@ -35,16 +44,23 @@ def test_caption_orders_and_source_ids(dataset):
     assert dataset.data['pair_id'].tolist() == ['swap_obj_0', 'swap_obj_0', 'swap_obj_9', 'swap_obj_9']
 
 
-def test_scores_follow_indices_and_include_ambiguous_answers(dataset, tmp_path):
-    path = tmp_path / 'predictions.tsv'
-    pd.DataFrame({
+@pytest.mark.parametrize('ext', ['tsv', 'json'])
+def test_scores_follow_indices_and_include_ambiguous_answers(dataset, tmp_path, monkeypatch, ext):
+    monkeypatch.setenv('PRED_FORMAT', ext)
+    path = str(tmp_path / f'predictions.{ext}')
+    predictions = pd.DataFrame({
         'index': [3, 0, 1, 2],
         'prediction': ['(1) or (2)', '(1)', 'Output (2).', '1'],
-    }).to_csv(path, sep='\t', index=False)
-    result = dataset.evaluate(str(path)).set_index('Category')
+    })
+    dump(predictions, path)
+    result = dataset.evaluate(path).set_index('Category')
     for category in ['Overall', 'swap_obj']:
         assert result.loc[category].to_dict() == {
-            'Pairs': 2, 'PositiveFirst': 100, 'NegativeFirst': 50, 'Overall': 75, 'BothCorrect': 50,
+            'Pairs': 2,
+            'PositiveFirst': 100,
+            'NegativeFirst': 50,
+            'Overall': 75,
+            'BothCorrect': 50,
         }
 
 
