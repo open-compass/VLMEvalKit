@@ -20,7 +20,8 @@ from tqdm import tqdm
 
 from vlmeval.smp import (LMUDataRoot, d2df, decode_base64_to_image_file, download_file, dump,
                          encode_image_to_base64, file_size, get_file_extension,
-                         get_intermediate_file_path, listinstr, load, md5, read_ok, toliststr)
+                         get_intermediate_file_path, listinstr, load, load_prediction_file, md5,
+                         read_ok, toliststr)
 from ..utils import track_progress_rich
 from .image_base import ImageBaseDataset
 from .utils import DEBUG_MESSAGE, build_judge
@@ -3353,7 +3354,7 @@ class ZEROBench(ImageVQADataset):
         """
         from .image_shortqa import ShortQA_auxeval
 
-        data = load(eval_file).sort_values(by='index').reset_index(drop=True)
+        data = load_prediction_file(eval_file).sort_values(by='index').reset_index(drop=True)
         judge_name = judge_kwargs.pop('model', self.DEFAULT_JUDGE_MODEL)
         nproc = judge_kwargs.pop('nproc', 4)
         judge_kwargs.setdefault(

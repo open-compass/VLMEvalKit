@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from vlmeval.smp import LMUDataRoot, d2df, dump, get_intermediate_file_path, load, toliststr
+from vlmeval.smp import (LMUDataRoot, d2df, dump, get_intermediate_file_path, load,
+                         load_prediction_file, toliststr)
 from .image_base import ImageBaseDataset
 from .utils import build_judge, warn_if_judge_model_changed
 from .utils.judge_cache import (get_judge_cache_file, get_judge_detail_file, load_judge_cache,
@@ -544,7 +545,7 @@ class VIALS(ImageBaseDataset):
         return metrics
 
     def evaluate(self, eval_file, **judge_kwargs):
-        data = load(eval_file)
+        data = load_prediction_file(eval_file)
         assert 'answer' in data and 'prediction' in data
         data['prediction'] = [str(value) if pd.notna(value) else '' for value in data['prediction']]
         data['answer'] = [str(value) if pd.notna(value) else '' for value in data['answer']]
