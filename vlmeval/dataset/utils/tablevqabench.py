@@ -129,7 +129,8 @@ def evaluate_fintabnet(data, score_keys):
     num_correct, _num_correct = 0, 0
     start_time = time.time()
     for instance in data:
-        pred, preds = fintabnet_normalize(instance['prediction'])
+        prediction = accept_minus_sign(instance['prediction'], instance['answer'])
+        pred, preds = fintabnet_normalize(prediction)
         gt, gts = fintabnet_normalize(instance['answer'])
         correct = 1 if gt == pred else 0
         _correct = any(_pred == _gt for _pred in preds for _gt in gts)
@@ -155,6 +156,18 @@ def evaluate_fintabnet(data, score_keys):
         'average_scores': [_Accuracy, Accuracy],
     }
     return meta
+
+
+def accept_minus_sign(pred, answer):
+    """Financial tables print negative amounts in parentheses: "(1,234)" and "-1,234" are the same answer.
+
+    Only applies when the reference is written that way, so "-1,234" stays wrong for "1,234".
+    """
+    if not re.match(r'\$?\s*\([\d.,]+%?\)', answer.strip()):
+        return pred
+    pred = re.sub(r'^\s*(\$?)\s*[-‐‑‒–—−]\s*(\$?)\s*(?=[\d.])', r'\1\2', pred)
+    # `normalize` would remove the amount from "$ (1,234)" as a detail in parentheses
+    return re.sub(r'^\s*\$\s+\(', '$(', pred)
 
 
 def fintabnet_normalize(s):
