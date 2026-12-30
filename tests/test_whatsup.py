@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from vlmeval.dataset.whatsup import WhatsUp
-from vlmeval.smp import get_intermediate_file_path, is_prediction_complete, load
+from vlmeval.smp import dump, get_intermediate_file_path, is_prediction_complete, load
 from vlmeval.smp.status_report import flatten_summary_metrics
 
 
@@ -46,7 +46,9 @@ def test_orders_and_prompt(dataset):
     assert all(f'{key}. {dataset.data.iloc[0][key]}' in messages[1]['value'] for key in 'ABCD')
 
 
-def test_opposite_pairs_sets_and_macro_average(dataset, tmp_path):
+@pytest.mark.parametrize('ext', ['tsv', 'json'])
+def test_opposite_pairs_sets_and_macro_average(dataset, tmp_path, monkeypatch, ext):
+    monkeypatch.setenv('PRED_FORMAT', ext)
     frame = dataset.data[['index', 'answer']].rename(columns={'answer': 'prediction'})
     frame.loc[1, 'prediction'] = dataset.data.iloc[1][frame.at[1, 'prediction']]
     # Two wrong views on the same axis in the first group.
@@ -54,15 +56,15 @@ def test_opposite_pairs_sets_and_macro_average(dataset, tmp_path):
     frame.loc[0, 'prediction'] = None
     frame.loc[3, 'prediction'] = f"({frame.at[3, 'prediction']})."
     frame.loc[8:, 'prediction'] = 'unknown'
-    path = str(tmp_path / 'eval.tsv')
-    frame.iloc[::-1].to_csv(path, sep='\t', index=False)
+    path = str(tmp_path / f'eval.{ext}')
+    dump(frame.iloc[::-1], path)
     scores = dataset.evaluate(path).set_index('Category')
     assert scores.loc['A'].to_dict() == {'Overall': 75, 'Pair': 75, 'Set': 50}
     assert scores.loc['B'].eq(0).all()
     assert scores.loc['Overall'].to_dict() == {'Overall': 37.5, 'Pair': 37.5, 'Set': 25}
     metrics = flatten_summary_metrics(scores.reset_index())
     assert dataset.report_primary_metric(metrics) == {'Overall': 37.5}
-    details = load(get_intermediate_file_path(path, '_results'))
+    details = pd.DataFrame(load(get_intermediate_file_path(path, '_results')))
     assert details['hit'].sum() == 6
 
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from vlmeval.smp import dump, get_intermediate_file_path, load
+from vlmeval.smp import dump, get_intermediate_file_path, load, load_prediction_file
 from .image_mcq import ImageMCQDataset
 
 
@@ -89,7 +89,7 @@ class WhatsUp(ImageMCQDataset):
         return super().report_primary_metric(metrics)
 
     def evaluate(self, eval_file, **judge_kwargs):
-        predictions = load(eval_file).set_index('index')['prediction']
+        predictions = load_prediction_file(eval_file).set_index('index')['prediction']
         if predictions.empty or not predictions.index.is_unique:
             raise ValueError('Expected nonempty WhatsUp predictions with unique indices.')
         if not predictions.index.isin(self.data['index']).all():
