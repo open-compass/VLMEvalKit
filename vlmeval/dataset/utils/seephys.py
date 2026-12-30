@@ -237,8 +237,7 @@ def score_func(model, response, query, gt):
             prompt_scoring.strip()
             + f"\n[Question]: {query}\n[Standard Answer]: {gt}\n[Model Answer]: {response}\nJudgement: "
         )
-        try_n = 0
-        while try_n < 5:
+        for try_n in range(5):
             score = model.generate(full_prompt, temperature=try_n * 0.3)
             if 'Judgement: ' in score:
                 score = score.split('Judgement: ')[-1]
@@ -253,6 +252,7 @@ def score_func(model, response, query, gt):
                     return int(score)
             except Exception:
                 continue
+        return None
     except Exception as e:
         print("score_func Error!")
         print(e)
