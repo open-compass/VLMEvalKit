@@ -67,6 +67,11 @@ def timeout(timeout_seconds: int = 10):
             return wrapper
         return decorator
 
+    # No SIGALRM outside POSIX (e.g. Windows): run without a time limit, as in a thread.
+    def decorator(func):
+        return func
+    return decorator
+
 
 # units mainly from MathQA
 unit_texts = [
@@ -883,18 +888,21 @@ class timeout:
     def __init__(self, seconds=1, error_message="Timeout"):
         self.seconds = seconds
         self.error_message = error_message
-        self.is_main_thread = threading.current_thread() == threading.main_thread()
+        # SIGALRM only works in the main thread and doesn't exist on Windows.
+        self.use_alarm = (
+            threading.current_thread() == threading.main_thread() and hasattr(signal, "SIGALRM")
+        )
 
     def handle_timeout(self, signum, frame):
         raise TimeoutError(self.error_message)
 
     def __enter__(self):
-        if self.is_main_thread:
+        if self.use_alarm:
             signal.signal(signal.SIGALRM, self.handle_timeout)
             signal.alarm(self.seconds)
 
     def __exit__(self, type, value, traceback):
-        if self.is_main_thread:
+        if self.use_alarm:
             signal.alarm(0)
 
 
