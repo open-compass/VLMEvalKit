@@ -9,7 +9,6 @@ and ``evaluation/evaluate.py``. No LLM judge is needed.
 import ast
 import json
 import os
-import re
 from io import BytesIO
 from pathlib import Path
 
@@ -190,23 +189,71 @@ def _official_score(label, response):
     return 1.0 if answer[0].lower() == str(label).lower() else 0.0
 
 
-JSON_OBJECT = re.compile(r'\{[^{}]*\}', re.S)
+def _balanced_brace_end(text, start):
+    depth = 0
+    quote = None
+    escaped = False
+    idx = start
+    n = len(text)
+    while idx < n:
+        ch = text[idx]
+        if quote is not None:
+            if escaped:
+                escaped = False
+                idx += 1
+            elif ch == '\\':
+                escaped = True
+                idx += 1
+            elif text.startswith(quote, idx):
+                idx += len(quote)
+                quote = None
+            else:
+                idx += 1
+            continue
+        if ch in ('"', "'"):
+            quote = ch * 3 if text.startswith(ch * 3, idx) else ch
+            idx += len(quote)
+            continue
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+            if depth == 0:
+                return idx + 1
+        idx += 1
+    return None
 
 
 def _extract_reply(prediction):
     """Find the JSON answer object in a free-form reply (models without structured output may
     wrap it in a code fence or add text around it). Returns a string for _official_score."""
     text = '' if pd.isna(prediction) else str(prediction).strip()
-    candidates = [text] + list(reversed(JSON_OBJECT.findall(text)))
-    for candidate in candidates:
-        for parse in (json.loads, ast.literal_eval):
-            try:
-                obj = parse(candidate)
-            except Exception:
-                continue
-            if isinstance(obj, dict) and 'answer' in obj:
-                # A non-string answer makes the authors' scorer raise, so the reply counts as unanswered.
-                return repr({'answer': obj['answer']}) if isinstance(obj['answer'], str) else ''
+    decoder = json.JSONDecoder()
+    matched = None
+    idx = 0
+    while True:
+        start = text.find('{', idx)
+        if start == -1:
+            break
+        obj = None
+        end = None
+        try:
+            obj, end = decoder.raw_decode(text, start)
+        except Exception:
+            span_end = _balanced_brace_end(text, start)
+            if span_end is not None:
+                try:
+                    obj = ast.literal_eval(text[start:span_end])
+                    end = span_end
+                except Exception:
+                    pass
+        if isinstance(obj, dict) and 'answer' in obj:
+            matched = obj
+            idx = end
+        else:
+            idx = start + 1
+    if matched is not None:
+        return repr({'answer': matched['answer']}) if isinstance(matched['answer'], str) else ''
     return text
 
 
