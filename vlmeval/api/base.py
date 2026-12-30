@@ -156,7 +156,7 @@ class BaseAPI:
                 continue
         return -1, self.fail_msg + ': ' + 'Failed with all possible conversation turns.', None
 
-    def chat(self, messages, **kwargs1):
+    def chat(self, messages, *, preserve_history=False, **kwargs1):
         """The main function for multi-turn chatting. Will call `chat_inner` with the preprocessed input messages."""
         assert hasattr(self, 'chat_inner'), 'The API model should have the `chat_inner` method. '
         for msg in messages:
@@ -166,6 +166,10 @@ class BaseAPI:
         # merge kwargs
         kwargs = cp.deepcopy(self.default_kwargs)
         kwargs.update(kwargs1)
+        if preserve_history:
+            # The dataset supplies every earlier answer. Never retry with a shorter prefix.
+            kwargs.pop('dataset', None)
+            kwargs.setdefault('system_prompt', self.system_prompt)
 
         answer = None
         # a very small random delay [0s - 0.5s]
@@ -176,7 +180,10 @@ class BaseAPI:
 
         for i in range(self.retry):
             try:
-                ret_code, answer, log = self.chat_inner(messages, **kwargs)
+                if preserve_history:
+                    ret_code, answer, log = self.generate_inner(cp.deepcopy(messages), **kwargs)
+                else:
+                    ret_code, answer, log = self.chat_inner(messages, **kwargs)
                 if ret_code == 0 and self.fail_msg not in answer and answer != '':
                     if self.verbose:
                         print(answer)
@@ -196,7 +203,7 @@ class BaseAPI:
             T = rd.random() * self.wait * 2
             time.sleep(T)
 
-        return self.fail_msg if answer in ['', None] else answer
+        return self.fail_msg if preserve_history or answer in ['', None] else answer
 
     def preprocess_message_with_role(self, message):
         system_prompts = []

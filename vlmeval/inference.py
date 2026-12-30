@@ -17,6 +17,28 @@ logger = get_logger(__name__)
 FAIL_MSG = 'Failed to obtain answer via API.'
 
 
+def get_generate_fn(model, dataset):
+    """Select single-response inference, optionally conditioned on a fixed conversation."""
+    if not getattr(dataset, 'FIXED_HISTORY', False):
+        return model.generate
+    if not callable(getattr(model, 'chat_inner', None)):
+        raise NotImplementedError(f'{dataset.dataset_name} requires a model with multi-turn chat support')
+
+    def generate(message, dataset):
+        if getattr(model, 'is_api', False):
+            answer = model.chat(message, dataset=dataset, preserve_history=True)
+            if not answer or answer == model.fail_msg:
+                return FAIL_MSG
+        else:
+            # BaseModel.chat can drop history on error. The dataset supplies typed content.
+            answer = model.chat_inner(message, dataset=dataset)
+        if not isinstance(answer, str) or not answer.strip():
+            raise ValueError(f'{dataset} requires a non-empty text response')
+        return answer
+
+    return generate
+
+
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument('--data', type=str, nargs='+', required=True)
@@ -86,7 +108,7 @@ def infer_data_api(
     structs = [s for i, s in zip(indices, structs) if str(i) not in res]
     indices = [i for i in indices if str(i) not in res]
 
-    gen_func = model.generate
+    gen_func = get_generate_fn(model, dataset)
     structs = [dict(message=struct, dataset=dataset_name) for struct in structs]
 
     if len(structs):
@@ -174,6 +196,7 @@ def infer_data(
     else:
         model.set_dump_image(dataset.dump_image)
 
+    gen_func = get_generate_fn(model, dataset)
     for i in tqdm(range(lt), desc=f'Infer {model_name}/{dataset_name}, Rank {rank}/{world_size}'):
         idx = data.iloc[i]['index']
         if idx in res:
@@ -190,13 +213,13 @@ def infer_data(
         if os.environ.get('SKIP_ERR', False) == '1':
             FAIL_MSG = 'Failed to obtain answer'
             try:
-                response = model.generate(message=struct, dataset=dataset_name)
+                response = gen_func(message=struct, dataset=dataset_name)
             except RuntimeError as err:
                 torch.cuda.synchronize()
                 warnings.warn(f'{type(err)} {str(err)}')
                 response = f'{FAIL_MSG}: {type(err)} {str(err)}'
         else:
-            response = model.generate(message=struct, dataset=dataset_name)
+            response = gen_func(message=struct, dataset=dataset_name)
         torch.cuda.empty_cache()
 
         if verbose:
