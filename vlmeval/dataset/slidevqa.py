@@ -2,6 +2,7 @@ import math
 import os
 import os.path as osp
 import re
+from collections import Counter
 from typing import List
 
 import pandas as pd
@@ -28,10 +29,8 @@ def get_f1(gt, pred):
     if not gt_bow or not pred_bow:
         return 0.0
 
-    recall = len([pred_e for pred_e in pred_bow if pred_e in gt_bow]) / len(gt_bow)
-    precision = len([pred_e for pred_e in pred_bow if pred_e in gt_bow]) / len(pred_bow)
-    f1 = 2 * recall * precision / (recall + precision) if (recall + precision) > 1e-4 else 0.0
-    return f1
+    overlap = sum((Counter(gt_bow) & Counter(pred_bow)).values())
+    return 2 * overlap / (len(gt_bow) + len(pred_bow))
 
 
 def SlideVQA_acc(result_file):
