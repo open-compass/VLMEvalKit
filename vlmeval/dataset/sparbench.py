@@ -5,7 +5,7 @@ from collections import OrderedDict
 import numpy as np
 import pandas as pd
 
-from vlmeval.smp import load, toliststr
+from vlmeval.smp import dump, load, toliststr
 from .image_base import ImageBaseDataset
 from .utils.spatial_bench.cal_scores import (attach_score_cache, build_mcq_score_fn,
                                              build_na_score_fn, mean_relative_accuracy)
@@ -192,7 +192,7 @@ class SparBench(ImageBaseDataset):
         else:
             judge_tag = 'extract_matching'
 
-        result_file, xlsx_path, acc_tsv_path = build_eval_paths(eval_file, judge_tag)
+        result_file, xlsx_path, acc_path = build_eval_paths(eval_file, judge_tag)
 
         # 3. attach cache files for each sub-scorer
         for sub_tag, fn in score_fns.items():
@@ -275,7 +275,7 @@ class SparBench(ImageBaseDataset):
         except Exception as e:
             warnings.warn(f'[save] failed to save merged extract xlsx: {e}')
 
-        # ---- save acc.tsv ----
+        # ---- save accuracy table ----
         try:
             summary_clean = OrderedDict(
                 (k, v) for k, v in summary.items()
@@ -294,11 +294,11 @@ class SparBench(ImageBaseDataset):
             row_full = dict(summary_clean)
 
             acc_df = pd.DataFrame([row_summary, row_full], columns=cols)
-            acc_df.to_csv(acc_tsv_path, sep='\t', index=False)
-            print(f'[save] accuracy table saved to {acc_tsv_path}')
+            dump(acc_df, acc_path)
+            print(f'[save] accuracy table saved to {acc_path}')
 
         except Exception as e:
-            warnings.warn(f'[save] failed to save acc tsv: {e}')
+            warnings.warn(f'[save] failed to save accuracy table: {e}')
 
         print(f'[{self.dataset_name}] summary: {summary}')
         return summary

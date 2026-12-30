@@ -11,7 +11,7 @@ import pandas as pd
 from huggingface_hub import snapshot_download
 from PIL import Image
 
-from vlmeval.smp import get_cache_path, load, modelscope_flag_set, toliststr
+from vlmeval.smp import dump, get_cache_path, load, modelscope_flag_set, toliststr
 from .image_mcq import ImageMCQDataset
 
 
@@ -437,7 +437,7 @@ class StareBench(ImageMCQDataset):
         score_fn = build_mcq_score_fn(**kwargs)
         judge_tag = get_judge_tag_from_score_fn(score_fn)
 
-        result_file, xlsx_path, acc_tsv_path = build_eval_paths(eval_file, judge_tag)
+        result_file, xlsx_path, acc_path = build_eval_paths(eval_file, judge_tag)
 
         # 1. load raw results
         data = load(eval_file)
@@ -560,7 +560,7 @@ class StareBench(ImageMCQDataset):
         except Exception as e:
             warnings.warn(f'[save] failed to save extract xlsx to {xlsx_path}: {e}')
 
-        # 10. save metrics tsv
+        # 10. save metrics
         try:
             metric_rows = []
             for k, v in summary.items():
@@ -580,11 +580,11 @@ class StareBench(ImageMCQDataset):
 
             acc_df = acc_df.set_index('metric').reindex(metric_order).dropna(subset=['value'])
             wide = acc_df.T
-            wide.to_csv(acc_tsv_path, sep='\t', index=False, float_format='%.4f')
+            dump(wide.round(4), acc_path)
 
-            print(f'[save] accuracy/F1/macro table saved to {acc_tsv_path}')
+            print(f'[save] accuracy/F1/macro table saved to {acc_path}')
         except Exception as e:
-            warnings.warn(f'[save] failed to save acc tsv to {acc_tsv_path}: {e}')
+            warnings.warn(f'[save] failed to save accuracy table to {acc_path}: {e}')
 
         print(f'[StareBench] summary: {summary}')
         return summary

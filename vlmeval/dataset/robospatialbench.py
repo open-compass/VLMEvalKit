@@ -176,7 +176,7 @@ class RoboSpatialBench(ImageVQADataset):
     def evaluate(self, eval_file, **judge_kwargs):
         from .utils.spatial_bench.tools.files import build_eval_paths
 
-        result_file, xlsx_path, acc_tsv_path = build_eval_paths(eval_file, judge_tag='Point2D')
+        result_file, xlsx_path, acc_path = build_eval_paths(eval_file, judge_tag='Point2D')
 
         data = load(eval_file)
         if 'index' in data.columns:
@@ -246,7 +246,7 @@ class RoboSpatialBench(ImageVQADataset):
         except Exception as e:
             print(f'[WARN] failed to save xlsx to {xlsx_path}: {e}')
 
-        # aggregate accuracy to TSV
+        # aggregate accuracy
         rows = []
 
         rows.append(
@@ -273,12 +273,7 @@ class RoboSpatialBench(ImageVQADataset):
             )
 
         acc_df = pd.DataFrame(rows)
-        acc_df.to_csv(
-            acc_tsv_path,
-            sep='\t',
-            index=False,
-            float_format='%.2f',
-        )
+        dump(acc_df.round(2), acc_path)
 
         print(
             f'[RoboSpatial] accuracy = {accuracy:.2f} '

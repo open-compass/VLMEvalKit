@@ -156,7 +156,7 @@ class RefSpatialBench(ImageVQADataset):
             data = data.sort_values(by='index')
         data['prediction'] = data['prediction'].astype(str)
 
-        result_file, xlsx_path, acc_tsv_path = build_eval_paths(eval_file, judge_tag='Point2D')
+        result_file, xlsx_path, acc_path = build_eval_paths(eval_file, judge_tag='Point2D')
 
         required = ['category', 'mask_path', 'prediction']
         for col in required:
@@ -241,11 +241,6 @@ class RefSpatialBench(ImageVQADataset):
                 results[cat] = float(np.mean(vals))
 
         acc_df = pd.DataFrame([results])
-        acc_df.to_csv(
-            acc_tsv_path,
-            sep='\t',
-            index=False,
-            float_format='%.6f',
-        )
+        dump(acc_df.round(6), acc_path)
 
         return results
