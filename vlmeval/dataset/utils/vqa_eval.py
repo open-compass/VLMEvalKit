@@ -2,6 +2,8 @@
 # Partly adopted from https://github.com/GT-Vision-Lab/VQA
 # Copyright (c) 2014, Aishwarya Agrawal
 
+import itertools
+import re
 from typing import Optional
 
 import numpy as np
@@ -216,6 +218,39 @@ def relaxed_correctness(target: str,
         return prediction.lower() == target.lower()
 
 
+def relaxed_correctness_list(target: str, prediction: str) -> bool:
+    """Relaxed correctness for a ChartQA answer that lists several items, e.g. '[2014, 2016]'.
+
+    The prediction must give every item and nothing else, in any order, with or without brackets.
+    Years must match exactly, as in ChartQAPro: a 5% tolerance would accept any nearby year.
+    """
+
+    def _match(gt: str, pred: str) -> bool:
+        if re.fullmatch(r'(1[5-9]|20)\d\d', gt):
+            return gt == pred
+        return relaxed_correctness(gt, pred)
+
+    gts = [x.strip(' \'"') for x in target.strip()[1:-1].split(',')]
+    prediction = str(prediction).strip().rstrip('.').strip('[] ')
+    preds = re.split(r'\s*,\s*(?:and\s+)?|\s+and\s+|\s+vs\.?\s+|\s*&\s*', prediction, flags=re.IGNORECASE)
+    preds = [x.strip(' \'"') for x in preds]
+    if len(gts) != len(preds):
+        return False
+    return any(all(_match(g, p) for g, p in zip(gts, perm)) for perm in itertools.permutations(preds))
+
+
+def relaxed_match(answer, answers, prediction):
+    """Return the ground truths and their relaxed matches for one line.
+
+    ChartQA writes an answer with several items as an unquoted list ('[2014, 2016]', '[Gambia, Niger]').
+    All items are needed, so it is one ground truth, not a list of alternative answers.
+    """
+    answer = str(answer).strip()
+    if re.fullmatch(r'\[[^\[\]\'"]+,[^\[\]\'"]+\]', answer):
+        return [answer], [relaxed_correctness_list(answer, prediction)]
+    return answers, [relaxed_correctness(x, prediction) for x in answers]
+
+
 def levenshtein_distance(s1, s2):
     if len(s1) > len(s2):
         s1, s2 = s2, s1
@@ -275,9 +310,8 @@ def process_line(line, method='vqa_score'):
         ret['pred'] = line['prediction']
         ret['match'] = [anls_compute(x, ret['pred']) for x in ret['gt']]
     elif method == 'relaxed_accuracy':
-        ret['gt'] = answers
         ret['pred'] = line['prediction'].strip()
-        ret['match'] = [relaxed_correctness(x, ret['pred']) for x in ret['gt']]
+        ret['gt'], ret['match'] = relaxed_match(line['answer'], answers, ret['pred'])
     elif method == 'accuracy':
         ret['gt'] = answers
         ret['pred'] = line['prediction'].strip()
@@ -317,9 +351,8 @@ def process_line_WildDoc(line, method='vqa_score'):
         # pdb.set_trace()
         ret['match'] = [anls_compute(x, ret['pred']) for x in ret['gt']]
     elif method == 'relaxed_accuracy':
-        ret['gt'] = answers
         ret['pred'] = line['prediction'].strip()
-        ret['match'] = [relaxed_correctness(x, ret['pred']) for x in ret['gt']]
+        ret['gt'], ret['match'] = relaxed_match(line['answer'], answers, ret['pred'])
     elif method == 'accuracy':
         ret['gt'] = answers
         ret['pred'] = line['prediction'].strip()
