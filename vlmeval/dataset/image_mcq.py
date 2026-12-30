@@ -15,7 +15,7 @@ from tqdm import tqdm
 
 from vlmeval.smp import (LMUDataRoot, download_file, dump, file_size, get_cache_path,
                          get_file_extension, get_intermediate_file_path, istype, listinstr, load,
-                         localize_df, md5, toliststr)
+                         load_prediction_file, localize_df, md5, toliststr)
 from .image_base import ImageBaseDataset
 from .utils import DEBUG_MESSAGE, build_judge
 
@@ -252,8 +252,9 @@ class ImageMCQDataset(ImageBaseDataset):
             return self.evaluate_heuristic(eval_file, **judge_kwargs)
 
     def evaluate_heuristic(self, eval_file, **judge_kwargs):
-        from .utils.multiple_choice import (mcq_circular_eval, mcq_vanilla_eval, report_acc,
-                                            report_acc_MMSci, report_acc_MMT, report_acc_MMVP)
+        from .utils.multiple_choice import (load_mcq_table, mcq_circular_eval, mcq_vanilla_eval,
+                                            report_acc, report_acc_MMSci, report_acc_MMT,
+                                            report_acc_MMVP)
 
         # assert dataset is not None
         dataset_map = {
@@ -267,8 +268,10 @@ class ImageMCQDataset(ImageBaseDataset):
 
         circular = False
         if listinstr(['mmbench', 'ccbench', 'circular', 'mmcr'], dataset.lower()):
-            data = load(eval_file)
+            data = load_prediction_file(eval_file)
             data['index'] = [int(x) for x in data['index']]
+            if 'g_index' in data:
+                data['g_index'] = [int(x) for x in data['g_index']]
             dump(data, eval_file)
             circular = True
 
@@ -287,7 +290,7 @@ class ImageMCQDataset(ImageBaseDataset):
 
         result_file = get_intermediate_file_path(eval_file, f'_{name_str}_result', 'pkl')
 
-        data = load(eval_file)
+        data = load_prediction_file(eval_file)
         data = data.sort_values(by='index')
         data['prediction'] = [str(x) for x in data['prediction']]
         # If not choice label, then use lower case
@@ -310,7 +313,7 @@ class ImageMCQDataset(ImageBaseDataset):
         # load split
         eval_record = get_intermediate_file_path(eval_file, f'_{name_str}_result')
         dump(data, eval_record)
-        data = load(eval_record)
+        data = load_mcq_table(eval_record, data.columns)
 
         # May have different report acc functions for different datasets
         if 'MMT' in dataset:
@@ -330,25 +333,25 @@ class ImageMCQDataset(ImageBaseDataset):
             acc_map = {}
             acc_map['circular'] = acc
             # Vanilla Circ0 Acc
-            data = load(eval_file)
+            data = load_prediction_file(eval_file)
             data['index'] = [int(x) for x in data['index']]
             if 'g_index' in data:
                 data['g_index'] = [int(x) for x in data['g_index']]
                 circ0 = data[data['g_index'] == data['index']]
             else:
-                offset = 1e6
-                circ0 = data[data['index'] <= offset]
+                offset = 1_000_000
+                circ0 = data[data['index'] == data['index'] % offset]
             result_file = get_intermediate_file_path(eval_file, f'_{name_str}_vanilla_result', 'pkl')
             data0 = mcq_vanilla_eval(model, circ0, meta, nproc, result_file, self.dataset_name)
-            dump(data0, get_intermediate_file_path(eval_file, f'_{name_str}_vanilla_circ0_result'))
-            data = load(get_intermediate_file_path(eval_file, f'_{name_str}_vanilla_circ0_result'))
-            acc_map['vanilla_0'] = report_acc(data)
+            circ0_record = get_intermediate_file_path(eval_file, f'_{name_str}_vanilla_circ0_result')
+            dump(data0, circ0_record)
+            acc_map['vanilla_0'] = report_acc(load_mcq_table(circ0_record, data0.columns))
             # Vanilla ALL Acc
-            data = load(eval_file)
+            data = load_prediction_file(eval_file)
             dataall = mcq_vanilla_eval(model, data, meta, nproc, result_file, self.dataset_name)
-            dump(dataall, get_intermediate_file_path(eval_file, f'_{name_str}_vanilla_all_result'))
-            data = load(get_intermediate_file_path(eval_file, f'_{name_str}_vanilla_all_result'))
-            acc_map['vanilla_all'] = report_acc(data)
+            all_record = get_intermediate_file_path(eval_file, f'_{name_str}_vanilla_all_result')
+            dump(dataall, all_record)
+            acc_map['vanilla_all'] = report_acc(load_mcq_table(all_record, dataall.columns))
             # Merge & Print the Evaluation Results
             for k, v in acc_map.items():
                 if 'split' not in v:

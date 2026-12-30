@@ -74,6 +74,14 @@ def MMMU_preproc(data):
     return data
 
 
+def load_mcq_table(path, columns):
+    data = load(path)
+    if isinstance(data, list):
+        # JSON records need the original columns when the result is empty.
+        return pd.DataFrame.from_records(data, columns=columns)
+    return data
+
+
 def report_acc(df):
     # assert group in [None, 'category', 'l2-category']
     res = defaultdict(list)
@@ -574,7 +582,7 @@ def mcq_circular_eval(model, data, meta, nproc, result_file, dataset_name=None):
     tmp_ext = get_pred_file_format()
     tmp_pth = f'/tmp/{timestr()}.{tmp_ext}'
     dump(data_main, tmp_pth)
-    data_main = load(tmp_pth)
+    data_main = load_mcq_table(tmp_pth, data_main.columns)
     indices = data_main['index']
     data_main['hit'] = [result[i]['hit'] for i in indices]
     data_main['log'] = [result[i]['log'] for i in indices]
