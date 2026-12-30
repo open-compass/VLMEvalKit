@@ -105,8 +105,11 @@ def report_acc_MMT(df):
     res = defaultdict(list)
     res['split'] = list()
     res['Overall'] = list()
-    for _, name in MMT_abbrs.items():
-        res[name] = list()
+    # Preserve the canonical column order, including only abilities observed in this run.
+    observed = set(df.get('l2-category', []))
+    for ability, name in MMT_abbrs.items():
+        if ability in observed:
+            res[name] = list()
 
     if 'split' in df:
         splits = list(set(df['split']))
