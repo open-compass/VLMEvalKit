@@ -10,7 +10,7 @@ import portalocker
 from huggingface_hub import snapshot_download
 from PIL import Image
 
-from vlmeval.smp import (dump, get_cache_path, get_file_extension, get_intermediate_file_path,
+from vlmeval.smp import (INFER_FAIL_MSG, dump, get_cache_path, get_file_extension, get_intermediate_file_path,
                          load, md5, modelscope_flag_set)
 from vlmeval.utils import track_progress_rich
 from .utils import DEBUG_MESSAGE, build_judge
@@ -251,7 +251,7 @@ class MLVU_MCQ(VideoBaseDataset):
                     if option_content == input_item['answer']:
                         input_item['answer'] = chr(ord('A') + id)
 
-                if FAIL_MSG in pred:
+                if FAIL_MSG in pred or pred.startswith(f'{INFER_FAIL_MSG}: '):
                     data.loc[idx, 'score'] = -1
                 else:
                     data.loc[idx, 'score'] = int(check_ans_with_model(
@@ -265,12 +265,12 @@ class MLVU_MCQ(VideoBaseDataset):
             print(
                 f'Among {len(data)} questions, failed to obtain prediction for {len(data) - len(data_un)} questions, '
                 f'failed to obtain the score for another {len(rejected)} questions. '
-                f'Those questions will be counted as -1 score in ALL rating, and will not be counted in VALID rating.'
+                'Failed predictions will be counted as incorrect.'
             )
 
             dump(data, score_file)
 
-        rating = get_dimension_rating(score_file)
+        rating = get_dimension_rating(score_file, mcq=True)
         return rating
 
 
