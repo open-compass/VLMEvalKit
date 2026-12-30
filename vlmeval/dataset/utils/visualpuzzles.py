@@ -83,7 +83,8 @@ def extract_lang_content(ans):
 
 
 def extract_answer(ans):
-    matches = re.findall(r"\banswer\s*:\s*\(?([A-Z])\b", ans, re.IGNORECASE)
+    # Models often format the requested last line: "**Answer:** B", "Answer: **B**", "Answer: \boxed{B}".
+    matches = re.findall(r"\banswer[\s*]*:[\s*$(]*(?:\\(?:boxed|text)\{\(?)*([A-Z])\b", ans, re.IGNORECASE)
     if matches:
         ans = matches[-1]
         return ans
