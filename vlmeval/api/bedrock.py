@@ -31,15 +31,6 @@ BEDROCK_VISION_MODELS = {
 }
 
 
-def _image_path_to_format(path):
-    ext = osp.splitext(path)[-1].lower()
-    if ext in (".jpg", ".jpeg"):
-        return "jpeg"
-    if ext in (".png", ".gif", ".webp"):
-        return ext[1:]
-    return "jpeg"
-
-
 class BedrockAPI(BaseAPI):
     """VLM API using AWS Bedrock Converse API (supports text + image)."""
 
@@ -91,7 +82,7 @@ class BedrockAPI(BaseAPI):
         b64 = encode_image_file_to_base64(
             image_path, target_size=target_size, fmt=fmt
         )
-        return base64.b64decode(b64), _image_path_to_format(image_path)
+        return base64.b64decode(b64), fmt.lower()
 
     def _build_content_blocks(self, inputs):
         """Build Converse API content list from VLMEvalKit message list."""
