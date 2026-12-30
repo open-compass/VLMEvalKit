@@ -2252,62 +2252,31 @@ class WildDocBenchmark(ImageBaseDataset):
         import pandas as pd
 
         data = load(eval_file)
-        DocVQA_df = pd.DataFrame(columns=data.columns)
-        CharQA_df = pd.DataFrame(columns=data.columns)
-        TableVQA_df = pd.DataFrame(columns=data.columns)
-
-        for i in range(len(data)):
-            line = data.iloc[i]
-            benchmark_name = line["index"].split("-")[0]
-            if benchmark_name == "DocVQA":
-                DocVQA_df = pd.concat(
-                    [DocVQA_df, pd.DataFrame([line])], ignore_index=True)
-            elif benchmark_name == "ChartQA":
-                CharQA_df = pd.concat(
-                    [CharQA_df, pd.DataFrame([line])], ignore_index=True)
-            elif benchmark_name == "TableVQA":
-                TableVQA_df = pd.concat(
-                    [TableVQA_df, pd.DataFrame([line])], ignore_index=True)
-            else:
-                raise ValueError(f"Unknown benchmark name {benchmark_name}")
-
-        # calculate three subset separately
-        from .utils.vqa_eval import calculate_overall_accuracy_WildDoc  # noqa: F401
         from .utils.vqa_eval import (calculate_consistency_WildDoc, hit_calculate,
                                      process_line_WildDoc)
 
-        # 1. DocVQA
-        data = DocVQA_df
-        assert 'answer' in data and 'prediction' in data
-        data['prediction'] = [str(x) for x in data['prediction']]
-        data['answer'] = [str(x) for x in data['answer']]
-        lt = len(data)
-        pool = mp.Pool(16)
-        lines = [data.iloc[i] for i in range(lt)]
-        DocVQA_res = pool.map(partial(process_line_WildDoc, method='anls'),
-                              lines)
-        hit = hit_calculate(DocVQA_res, "DocVQA")
-        DocVQA_overall = np.mean(hit) * 100
-        DocVQA_consistency_score = calculate_consistency_WildDoc(DocVQA_res)
+        # Partition once, retaining input order. Workers only need these three
+        # fields, not the question, image, or other prediction metadata.
+        columns = ['index', 'answer', 'prediction']
+        names = data['index'].str.split('-', n=1).str[0]
+        unknown = names[~names.isin(['DocVQA', 'ChartQA', 'TableVQA'])]
+        if not unknown.empty:
+            raise ValueError(f"Unknown benchmark name {unknown.iloc[0]}")
 
-        # 2. ChartQA
-        data = CharQA_df
-        assert 'answer' in data and 'prediction' in data
-        data['prediction'] = [str(x) for x in data['prediction']]
-        data['answer'] = [str(x) for x in data['answer']]
-        lt = len(data)
-        pool = mp.Pool(16)
-        lines = [data.iloc[i] for i in range(lt)]
-        ChartQA_res = pool.map(
-            partial(process_line_WildDoc, method='relaxed_accuracy'), lines)
-        hit = hit_calculate(ChartQA_res, "ChartQA")
-        ChartQA_overall = np.mean(hit) * 100
-        ChartQA_consistency_score = calculate_consistency_WildDoc(ChartQA_res)
+        def score_subset(pool, name, method):
+            rows = data.loc[names == name, columns].to_dict('records')
+            for row in rows:
+                row['answer'] = str(row['answer'])
+                row['prediction'] = str(row['prediction'])
+            results = pool.map(partial(process_line_WildDoc, method=method), rows)
+            return np.mean(hit_calculate(results, name)) * 100, calculate_consistency_WildDoc(results)
+
+        with mp.Pool(16) as pool:
+            DocVQA_overall, DocVQA_consistency_score = score_subset(pool, 'DocVQA', 'anls')
+            ChartQA_overall, ChartQA_consistency_score = score_subset(pool, 'ChartQA', 'relaxed_accuracy')
 
         # 3. TableVQA
-        data = TableVQA_df
-        assert 'answer' in data and 'prediction' in data
-        import pandas as pd
+        data = data.loc[names == 'TableVQA', columns].copy()
 
         from .utils.tablevqabench import (evaluate_fintabnet, evaluate_tabfact,  # noqa: F401
                                           evaluate_wtq)
@@ -2362,7 +2331,7 @@ class WildDocBenchmark(ImageBaseDataset):
                 correct = 1 if check_denotation(target_values,
                                                 predicted_values) else 0
             else:
-                raise ValueError(f"Unknown benchmark name {benchmark_name}")
+                raise ValueError(f"Unknown TableVQA subset {subset}")
 
             ret["pred"] = pred
             ret["gt"] = gt
