@@ -164,6 +164,7 @@ from .spbench import SPBench
 from .ssi_bench import SSIBenchDataset
 from .starebench import StareBench
 from .stibench import STIBench
+from .sugarcrepe import SugarCrepe
 from .superchem import SUPERChemDataset
 from .tamperbench import MVTamperBench
 from .tempcompass import TempCompass, TempCompass_Captioning, TempCompass_MCQ, TempCompass_YorN
@@ -336,7 +337,7 @@ IMAGE_DATASET = [
     LongDocURL, GDPPDF,
     GDPPDFAA, GDPPDFForAC,
     SlideVQA, MUIRDataset, CCOCRDataset, GMAIMMBenchDataset, MMERealWorld,
-    HRBenchDataset, CRPE, MathVerse, NaturalBenchDataset, MIABench,
+    HRBenchDataset, CRPE, MathVerse, NaturalBenchDataset, SugarCrepe, MIABench,
     OlympiadBench, SeePhys, WildVision, MMMath, QSpatial, Dynamath, GSM8KVDataset, MMGenBench, VizWiz,  # noqa: E501
     MMNIAH, CMMMU, VLRewardBench, WeMath, LogicVista, MMMUProDataset,
     CreationMMBenchDataset, HLEDataset, ImageShortQADataset, MMAlignBench, OmniDocBench,
