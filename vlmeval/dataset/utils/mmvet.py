@@ -138,13 +138,15 @@ def MMVetV2_auxeval(model, line):
     return dict(log=log, score=0.0)
 
 
-def MMVet_acc(result_file, extra_capabilities=(), separate_category_scores=False):
+def MMVet_acc(result_file, extra_capabilities=()):
     data = load(result_file)
+    # Capability scores and capability-integration scores are two separate tables, as in the
+    # official MM-Vet evaluators. Sharing one counter between them counts every sample whose
+    # integration is a single capability (e.g. 'rec') twice in that capability's score.
     tot = defaultdict(int)
     score = defaultdict(int)
-    # MMVet v1 shares counters for individual capabilities and singleton categories.
-    category_tot = defaultdict(int) if separate_category_scores else tot
-    category_score = defaultdict(int) if separate_category_scores else score
+    category_tot = defaultdict(int)
+    category_score = defaultdict(int)
     lt = len(data)
     cate2_list = []
     cate_list = ['rec', 'ocr', 'know', 'gen', 'spat', 'math', *extra_capabilities]
