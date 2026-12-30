@@ -1,6 +1,9 @@
 
 import json
 import re
+from csv import Error as CSVError
+from csv import reader as csv_reader
+from io import StringIO
 
 import Levenshtein
 import numpy as np
@@ -25,25 +28,30 @@ def is_float(val):
 
 
 def extract_csv(text):
-    text = text.strip()
     if '```csv' in text:
         text = text.split('```csv')[1].split('```')[0]
     elif '```' in text:
         text = text.split('```')[1].split('```')[0]
-    return text.strip()
+    return text.strip(' \r\n')  # A leading or trailing tab can delimit an empty cell.
 
 
 def csv2triples(csv, separator='\t', delimiter='\n'):
     csv = extract_csv(csv)
-    lines = csv.strip().split(delimiter)
-    if not lines:
+    # ChartX stores escaped separators, but the prompt asks for CSV.
+    if (separator, delimiter) == (r'\t', r'\n') and delimiter not in csv and '\n' in csv:
+        try:
+            rows = list(csv_reader(StringIO(csv), delimiter='\t' if '\t' in csv else ','))
+        except CSVError:
+            return []
+    else:
+        rows = [line.split(separator) for line in csv.split(delimiter)]
+    if not rows:
         return []
-    header = lines[0].split(separator)
+    header = rows[0]
     triples = []
-    for line in lines[1:]:
-        if not line:
+    for values in rows[1:]:
+        if not values:
             continue
-        values = line.split(separator)
         entity = values[0]
         for i in range(1, len(values)):
             if i >= len(header):
