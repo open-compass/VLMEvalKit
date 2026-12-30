@@ -44,6 +44,10 @@ def validation(graph, answer):
     except Exception:
         return True, total_weight_sum, "invalid answer format"
 
+    # Floats and booleans can equal integer IDs in sets but miss the string keys in the graph.
+    if any(type(node) is not int for subset in subsets for node in subset):
+        return True, total_weight_sum, "node IDs must be integers"
+
     # Convert to sets
     set1, set2 = set(subset1), set(subset2)
 
