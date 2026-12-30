@@ -96,7 +96,7 @@ def process_vtc_line(line):
     elif category == "Reasoning":
         metric = ['contains_all']
     elif category == "Retrieval":
-        metric = ['contains']
+        metric = ['contains_all']
     else:
         raise AssertionError
 
@@ -127,7 +127,7 @@ def gpt_eval_vtcbemch(model, line):
         ret['calc_metric'] = metric[0]
         return ret
     elif category == "Retrieval":
-        metric = ['contains']
+        metric = ['contains_all']
         result = calc_vtc_metrics(response, answers, metric)
         ret['score'] = result[metric[0]]
         ret['category'] = category

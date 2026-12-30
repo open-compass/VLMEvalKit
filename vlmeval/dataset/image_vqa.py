@@ -282,7 +282,7 @@ class VTCBench(ImageBaseDataset):
 
     DEFAULT_JUDGE_MODEL = 'gpt-4o-mini'
 
-    _DATASET_PATH = "https://huggingface.co/datasets/MLLM-CL/VTCBench"
+    _DATASET_PATH = "MLLM-CL/VTCBench"
     # Dataset URL mapping - points to different splits of HuggingFace dataset
     DATASET_URL = {
         "Retrieval": f"https://huggingface.co/datasets/{_DATASET_PATH}",
@@ -304,7 +304,8 @@ class VTCBench(ImageBaseDataset):
     def load_data(self, dataset: str):
         """Load dataset from HuggingFace"""
 
-        from datasets import load_dataset
+        from datasets import Image as HFImage
+        from datasets import Sequence, load_dataset
 
         COLUMNS_ORGINIAL = ["problem", "answers", "images"]
         all_dataframes = []
@@ -335,6 +336,8 @@ class VTCBench(ImageBaseDataset):
             hf_dataset = load_dataset(
                 self._DATASET_PATH, split=task, columns=COLUMNS_ORGINIAL,
             )
+            # keep the raw image bytes instead of decoding them to PIL images
+            hf_dataset = hf_dataset.cast_column("images", Sequence(HFImage(decode=False)))
             # apply transformation to VLMEval format
             hf_dataset = hf_dataset.map(
                 _gen_fields,
@@ -440,16 +443,16 @@ class VTCBench(ImageBaseDataset):
 
             dump(data, score_file)
 
-        # 加载评分后的数据并按calc_metric聚合
+        # 加载评分后的数据并按category聚合
         data = load(score_file)
 
-        # 按照calc_metric聚合结果
+        # 按照category聚合结果
         category_scores = {}
         category_counts = {}
 
         # 遍历data中的每个结果
         for _, row in data.iterrows():
-            category = row['calc_metric']
+            category = row['category']
             score = row['score']
 
             # 累加分数和计数
