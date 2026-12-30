@@ -6,6 +6,7 @@ import time
 from abc import abstractmethod
 
 from vlmeval.smp import concat_images_vlmeval, get_logger, parse_file
+from . import telemetry
 
 logger = get_logger(__name__)
 
@@ -146,7 +147,7 @@ class BaseAPI:
         _ = kwargs.pop('dataset', None)
         while len(inputs):
             try:
-                return self.generate_inner(inputs, **kwargs)
+                return self._generate_attempt(inputs, telemetry.chat_attempt(), kwargs)
             except Exception as e:
                 if self.verbose:
                     logger.info(f'{type(e)}: {e}')
@@ -174,24 +175,26 @@ class BaseAPI:
 
         assert messages[-1]['role'] == 'user'
 
-        for i in range(self.retry):
-            try:
-                ret_code, answer, log = self.chat_inner(messages, **kwargs)
-                if ret_code == 0 and self.fail_msg not in answer and answer != '':
+        with telemetry.call_scope():
+            for i in range(self.retry):
+                try:
+                    with telemetry.context(attempt=i):
+                        ret_code, answer, log = self.chat_inner(messages, **kwargs)
+                    if ret_code == 0 and self.fail_msg not in answer and answer != '':
+                        if self.verbose:
+                            print(answer)
+                        return answer
+                    elif self.verbose:
+                        if not isinstance(log, str):
+                            try:
+                                log = log.text
+                            except Exception as e:
+                                logger.warning(f'Failed to parse {log} as an http response: {str(e)}. ')
+                        logger.info(f'RetCode: {ret_code}\nAnswer: {answer}\nLog: {log}')
+                except Exception as err:
                     if self.verbose:
-                        print(answer)
-                    return answer
-                elif self.verbose:
-                    if not isinstance(log, str):
-                        try:
-                            log = log.text
-                        except Exception as e:
-                            logger.warning(f'Failed to parse {log} as an http response: {str(e)}. ')
-                    logger.info(f'RetCode: {ret_code}\nAnswer: {answer}\nLog: {log}')
-            except Exception as err:
-                if self.verbose:
-                    logger.error(f'An error occurred during try {i}: ')
-                    logger.error(f'{type(err)}: {err}')
+                        logger.error(f'An error occurred during try {i}: ')
+                        logger.error(f'{type(err)}: {err}')
             # delay before each retry
             T = rd.random() * self.wait * 2
             time.sleep(T)
@@ -213,6 +216,15 @@ class BaseAPI:
         prompts = [self.system_prompt, *system_prompts]
         system_prompt = '\n'.join(prompt for prompt in prompts if prompt) or None
         return new_message, system_prompt
+
+    def trace_capabilities(self):
+        """Trace capabilities supported by this wrapper; empty means no tracing."""
+        return frozenset()
+
+    def _generate_attempt(self, inputs, attempt, kwargs):
+        if telemetry.active() and telemetry.model_capabilities(self):
+            return telemetry.call(self, inputs, attempt, kwargs)
+        return self.generate_inner(inputs, **kwargs)
 
     def generate(self, message, **kwargs1):
         """The main function to generate the answer. Will call `generate_inner` with the preprocessed input messages.
@@ -243,31 +255,32 @@ class BaseAPI:
         T = rd.random() * 0.5
         time.sleep(T)
 
-        for i in range(self.retry):
-            try:
-                ret_code, answer, log = self.generate_inner(message, **kwargs)
-                if ret_code == 0 and self.fail_msg not in answer and answer != '':
+        with telemetry.call_scope():
+            for i in range(self.retry):
+                try:
+                    ret_code, answer, log = self._generate_attempt(message, i, kwargs)
+                    if ret_code == 0 and self.fail_msg not in answer and answer != '':
+                        if self.verbose:
+                            print(answer)
+                        # Return both answer and extra_records
+                        # Add for agent evaluation
+                        if isinstance(log, dict):
+                            return {"prediction": answer, "extra_records": log}
+                        return answer
+                    elif self.verbose:
+                        if not isinstance(log, str):
+                            try:
+                                log = log.text
+                            except Exception as e:
+                                logger.warning(f'Failed to parse {log} as an http response: {str(e)}. ')
+                        logger.info(f'RetCode: {ret_code}\nAnswer: {answer}\nLog: {log}')
+                except Exception as err:
                     if self.verbose:
-                        print(answer)
-                    # Return both answer and extra_records
-                    # Add for agent evaluation
-                    if isinstance(log, dict):
-                        return {"prediction": answer, "extra_records": log}
-                    return answer
-                elif self.verbose:
-                    if not isinstance(log, str):
-                        try:
-                            log = log.text
-                        except Exception as e:
-                            logger.warning(f'Failed to parse {log} as an http response: {str(e)}. ')
-                    logger.info(f'RetCode: {ret_code}\nAnswer: {answer}\nLog: {log}')
-            except Exception as err:
-                if self.verbose:
-                    logger.error(f'An error occurred during try {i}: ')
-                    logger.error(f'{type(err)}: {err}')
-            # delay before each retry
-            T = rd.random() * self.wait * 2
-            time.sleep(T)
+                        logger.error(f'An error occurred during try {i}: ')
+                        logger.error(f'{type(err)}: {err}')
+                # delay before each retry
+                T = rd.random() * self.wait * 2
+                time.sleep(T)
 
         return self.fail_msg if answer in ['', None] else answer
 

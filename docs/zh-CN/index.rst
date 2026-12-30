@@ -35,6 +35,7 @@ VLMEvalKit 上手路线
    Development.md
    ConfigSystem.md
    PassK.md
+   UsageTrace.md
 
 .. .. _其他说明:
 .. .. toctree::

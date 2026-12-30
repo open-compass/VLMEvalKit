@@ -6,6 +6,7 @@ import httpx
 import numpy as np
 
 from ..smp import encode_image_to_base64, get_logger
+from . import telemetry
 from .base import BaseAPI
 
 logger = get_logger(__name__)
@@ -224,6 +225,9 @@ class OpenAIResponsesWrapper(BaseAPI):
             return self.adapter.build_prompt(line, dataset)
         raise NotImplementedError
 
+    def trace_capabilities(self):
+        return frozenset({telemetry.CAPABILITY_USAGE})
+
     def _get_image_target_size(self, image_num):
         image_num = max(image_num, 1)
         target_size = math.inf
@@ -298,19 +302,26 @@ class OpenAIResponsesWrapper(BaseAPI):
     def _collect_streaming_response(self, response):
         answer_parts = []
         final_response = response
+        terminal_response = response
         for event in response:
             event_type = _get_attr(event, 'type')
             if event_type == 'response.output_text.delta':
                 delta = _get_attr(event, 'delta', '')
                 if delta:
                     answer_parts.append(delta)
-            elif event_type == 'response.completed':
-                final_response = _get_attr(event, 'response', event)
+            elif event_type in ('response.completed', 'response.incomplete', 'response.failed'):
+                # Keep the terminal event for trace metadata, but only
+                # `response.completed` may feed the answer fallback below.
+                # Letting incomplete/failed events do so would change the
+                # prediction whenever tracing is on.
+                terminal_response = _get_attr(event, 'response', event)
+                if event_type == 'response.completed':
+                    final_response = terminal_response
 
         answer = ''.join(answer_parts).strip()
         if not answer and final_response is not response:
             answer = _extract_response_text(final_response)
-        return answer, final_response
+        return answer, final_response, terminal_response
 
     def generate_inner(self, inputs, dataset=None, system_prompt=None, **kwargs) -> tuple:
         if self.adapter is not None:
@@ -345,23 +356,33 @@ class OpenAIResponsesWrapper(BaseAPI):
                 log_payload = json.dumps(_sanitize_payload_for_log(payload), ensure_ascii=False)
                 logger.info(f'Responses API request payload: {log_payload}')
             response = self.client.responses.create(**payload)
+            terminal_response = response
             if stream:
-                answer, response = self._collect_streaming_response(response)
+                answer, response, terminal_response = self._collect_streaming_response(response)
             else:
                 answer = _extract_response_text(response)
-            finish_reason = _extract_finish_reason(response)
+            finish_reason = _extract_finish_reason(terminal_response)
+            usage_raw = telemetry.usage_dict(_get_attr(terminal_response, 'usage'))
+            telemetry.observe(
+                usage_raw=usage_raw,
+                finish_reason=finish_reason,
+                request_id=(getattr(terminal_response, '_request_id', None)
+                            or getattr(terminal_response, 'request_id', None)),
+                body_done=True,
+            )
             if self.verbose:
                 logger.info(f'Finish reason: {finish_reason}')
             if not _is_finished_successfully(finish_reason):
                 log = (
                     f'Finish reason indicates an incomplete response: {finish_reason}. '
-                    f'Raw response: {_format_response_for_log(response)}'
+                    f'Raw response: {_format_response_for_log(terminal_response)}'
                 )
                 logger.warning(log)
             if self.adapter is not None:
                 answer = self.adapter.postprocess(answer, dataset=dataset)
-            return 0, answer, _format_response_for_log(response)
+            return 0, answer, _format_response_for_log(terminal_response)
         except Exception as err:
+            telemetry.observe_exception(err)
             if self.verbose:
                 logger.error(f'{type(err).__name__}: {err}')
                 logger.error(f'Finish reason: {_extract_finish_reason(response)}')

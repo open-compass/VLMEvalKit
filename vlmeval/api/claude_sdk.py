@@ -4,6 +4,7 @@ import os
 import numpy as np
 
 from ..smp import encode_image_to_base64, get_logger
+from . import telemetry
 from .base import BaseAPI
 
 logger = get_logger(__name__)
@@ -119,14 +120,18 @@ class ClaudeSDKWrapper(BaseAPI):
         raise NotImplementedError
 
     def _create_fresh_client(self):
-        from anthropic import Anthropic
+        from anthropic import Anthropic, DefaultHttpxClient
 
         return Anthropic(
             base_url=self.api_base,
             api_key=self.key,
             timeout=self.timeout,
             max_retries=0,
+            http_client=DefaultHttpxClient(),
         )
+
+    def trace_capabilities(self):
+        return frozenset({telemetry.CAPABILITY_USAGE})
 
     def _get_image_target_size(self, image_num):
         image_num = max(image_num, 1)
@@ -275,24 +280,18 @@ class ClaudeSDKWrapper(BaseAPI):
             answer = ''.join(
                 block.text for block in response.content if block.type == 'text'
             ).strip()
-            usage = response.usage
-            usage_details = getattr(usage, 'output_tokens_details', None)
-            if isinstance(usage, dict):
-                usage_details = usage.get('output_tokens_details')
-            if isinstance(usage_details, dict):
-                reasoning_tokens = usage_details.get('thinking_tokens')
-            else:
-                reasoning_tokens = getattr(usage_details, 'thinking_tokens', None)
-            input_tokens = (
-                usage.get('input_tokens')
-                if isinstance(usage, dict)
-                else usage.input_tokens
+            usage_raw = telemetry.usage_dict(getattr(response, 'usage', None))
+            telemetry.observe(
+                usage_raw=usage_raw,
+                finish_reason=getattr(response, 'stop_reason', None),
+                request_id=(getattr(response, '_request_id', None)
+                            or getattr(response, 'request_id', None)),
+                body_done=True,
             )
-            output_tokens = (
-                usage.get('output_tokens')
-                if isinstance(usage, dict)
-                else usage.output_tokens
-            )
+            usage = telemetry.normalize_usage(usage_raw)
+            input_tokens = usage['prompt_tokens']
+            output_tokens = usage['completion_tokens']
+            reasoning_tokens = usage['reasoning_tokens']
             if reasoning_tokens is None:
                 reasoning_tokens = 'unavailable (not reported by API)'
             logger.info(
@@ -307,6 +306,7 @@ class ClaudeSDKWrapper(BaseAPI):
                 answer = self.adapter.postprocess(answer, dataset=dataset)
             return 0, answer, response.model_dump_json()
         except Exception as err:
+            telemetry.observe_exception(err)
             if self.verbose:
                 logger.error(f'{type(err).__name__}: {err}')
             return -1, self.fail_msg, str(err)
