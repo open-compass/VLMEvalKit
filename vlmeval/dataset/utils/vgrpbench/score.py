@@ -18,9 +18,6 @@ from tqdm import tqdm
 from . import puzzles
 from .puzzles import common_get_game_factory as get_game_factory
 
-# Global variable to store the puzzle grid size
-GRID_SIZE = None
-
 
 def extract_perception_and_answer(model_output):
     """
@@ -143,7 +140,6 @@ def check_answer(answer, init_board, game_factory):
     Returns:
         bool: True if the answer is correct, False otherwise
     """
-    global GRID_SIZE
     # Game-specific preprocessing for answers
     if game_factory.game_name in ["treesandtents", "starbattle", "hitori", "aquarium", "kakurasu"]:
         for i in range(len(answer)):
@@ -169,29 +165,30 @@ def check_answer(answer, init_board, game_factory):
     else:
         init_grid = init_board
     # Check dimensions
-    if len(answer) != GRID_SIZE or any(len(row) != GRID_SIZE for row in answer):
+    grid_size = len(init_grid)
+    if len(answer) != grid_size or any(len(row) != grid_size for row in answer):
         return False
 
     # Game-specific validation for initial values
     if game_factory.game_name == "hitori":
         # Compare with game_factory.additional_board
-        for i in range(GRID_SIZE):
-            for j in range(GRID_SIZE):
+        for i in range(grid_size):
+            for j in range(grid_size):
                 if game_factory.additional_board[i][j] not in [0, '0'] and str(game_factory.additional_board[i][j]) != str(answer[i][j]):
                     return False
     elif game_factory.game_name == "nonogram":
         # Convert 0, '0', '*' in answer to 'e'
-        for i in range(GRID_SIZE):
-            for j in range(GRID_SIZE):
+        for i in range(grid_size):
+            for j in range(grid_size):
                 if answer[i][j] in [0, '0', '*']:
                     answer[i][j] = 'e'
-        for i in range(GRID_SIZE):
-            for j in range(GRID_SIZE):
+        for i in range(grid_size):
+            for j in range(grid_size):
                 if init_grid[i][j] not in [0, '0'] and str(init_grid[i][j]) != str(answer[i][j]):
                     return False
     elif game_factory.game_name == "fieldexplore":
-        for i in range(GRID_SIZE):
-            for j in range(GRID_SIZE):
+        for i in range(grid_size):
+            for j in range(grid_size):
                 # 's' on the initial board must be kept
                 if init_grid[i][j] == 's' and not answer[i][j] == 's':
                     return False
@@ -204,14 +201,14 @@ def check_answer(answer, init_board, game_factory):
                     pass
         return True
     else:
-        for i in range(GRID_SIZE):
-            for j in range(GRID_SIZE):
+        for i in range(grid_size):
+            for j in range(grid_size):
                 if init_grid[i][j] not in [0, '0', 'e'] and str(init_grid[i][j]) != str(answer[i][j]):
                     return False
     # Prepare game state for validation
     game_state = {
         "board": answer,
-        "size": GRID_SIZE,
+        "size": grid_size,
     }
 
     # Add game-specific state information
@@ -380,9 +377,6 @@ def evaluate_single_puzzle(model_output, puzzle_data, game_type):
     elif game_type == "lightup":
         init_board = puzzle_data.get('initialization', None)
         game_factory.wall_numbers = puzzle_data.get('wall_numbers', None)
-    # Set grid size
-    global GRID_SIZE
-    GRID_SIZE = len(init_board) if GRID_SIZE is None else GRID_SIZE
 
     # Extract model's perception and answer from its output
     thoughts, answer = extract_perception_and_answer(model_output)
