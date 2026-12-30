@@ -26,11 +26,15 @@ def cal_per_metrics(pred, gt):
 
     reference = set(reference)
     hypothesis = set(hypothesis)
-    metrics["f_measure"] = f_measure(reference, hypothesis)
+    f_score = f_measure(reference, hypothesis)
+    prec = precision(reference, hypothesis)
+    rec = recall(reference, hypothesis)
+    metrics["f_measure"] = 0.0 if f_score is None else f_score
 
-    metrics["precision"] = precision(reference, hypothesis)
-    metrics["recall"] = recall(reference, hypothesis)
-    metrics["edit_dist"] = nltk.edit_distance(pred, gt) / max(len(pred), len(gt))
+    metrics["precision"] = 0.0 if prec is None else prec
+    metrics["recall"] = 0.0 if rec is None else rec
+    max_len = max(len(pred), len(gt))
+    metrics["edit_dist"] = 0.0 if max_len == 0 else nltk.edit_distance(pred, gt) / max_len
     return metrics
 
 
