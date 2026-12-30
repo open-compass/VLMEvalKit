@@ -7,7 +7,7 @@ import re
 import time
 import unicodedata
 from abc import ABCMeta, abstractmethod
-from math import isinf, isnan
+from math import isfinite
 
 # Vision Prompts
 VWTQ_PROMPT = (
@@ -322,15 +322,14 @@ class NumberValue(Value):
         """Try to parse into a number.
 
         Return:
-            the number (int or float) if successful; otherwise None.
+            A finite int or float, or None if parsing fails.
         """
         try:
             return int(text)
         except ValueError:
             try:
                 amount = float(text)
-                assert not isnan(amount) and not isinf(amount)
-                return amount
+                return amount if isfinite(amount) else None
             except ValueError:
                 return None
 
