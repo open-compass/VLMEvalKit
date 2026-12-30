@@ -812,7 +812,7 @@ class CGBench_OpenEnded_Mini(VideoBaseDataset):
         lines_step_1 = data_step_1.to_dict("records")
         tups_step_1 = [(model_step_1, line) for line in lines_step_1]
 
-        keys_step_1 = {line["qid"] for line in lines_step_1}
+        keys_step_1 = [line["qid"] for line in lines_step_1]
 
         ans = {}
         if osp.exists(step_1_tmp_file):
@@ -858,7 +858,7 @@ class CGBench_OpenEnded_Mini(VideoBaseDataset):
             )
             tups_step_2.append((model_step_2, line, frame_paths))
 
-        keys_step_2 = {line["qid"] for line in lines_step_2}
+        keys_step_2 = [line["qid"] for line in lines_step_2]
 
         ans = {}
         if osp.exists(step_2_tmp_file):
@@ -1693,7 +1693,7 @@ class CGBench_OpenEnded(VideoBaseDataset):
         lines_step_1 = data_step_1.to_dict("records")
         tups_step_1 = [(model_step_1, line) for line in lines_step_1]
 
-        keys_step_1 = {line["qid"] for line in lines_step_1}
+        keys_step_1 = [line["qid"] for line in lines_step_1]
 
         ans = {}
         if osp.exists(step_1_tmp_file):
@@ -1737,7 +1737,7 @@ class CGBench_OpenEnded(VideoBaseDataset):
             )
             tups_step_2.append((model_step_2, line, frame_paths))
 
-        keys_step_2 = {line["qid"] for line in lines_step_2}
+        keys_step_2 = [line["qid"] for line in lines_step_2]
 
         ans = {}
         if osp.exists(step_2_tmp_file):
