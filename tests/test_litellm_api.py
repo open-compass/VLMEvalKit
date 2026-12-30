@@ -173,9 +173,9 @@ class TestPrepareMessages:
 
     def test_system_prompt(self):
         LiteLLMAPI = _load_litellm_api()
-        p = LiteLLMAPI(model='gpt-4o', system_prompt='Be concise.', retry=1)
+        p = LiteLLMAPI(model='gpt-4o', retry=1)
         inputs = [{'type': 'text', 'value': 'Hello'}]
-        msgs = p._prepare_messages(inputs)
+        msgs = p._prepare_messages(inputs, system_prompt='Be concise.')
         assert len(msgs) == 2
         assert msgs[0]['role'] == 'system'
         assert msgs[0]['content'] == 'Be concise.'
@@ -194,6 +194,45 @@ class TestPrepareMessages:
         assert msgs[0]['role'] == 'user'
         assert msgs[1]['role'] == 'assistant'
         assert msgs[2]['role'] == 'user'
+
+
+class TestSystemPrompt:
+
+    def test_configured_prompt(self):
+        mod = _load_module()
+        p = mod.LiteLLMAPI(model='gpt-4o', system_prompt='Be concise.', retry=1)
+        with mock.patch.object(mod, 'litellm') as fake, mock.patch('time.sleep'):
+            fake.completion.return_value = _make_completion_response('4')
+            assert p.generate('2 + 2?') == '4'
+            assert p.chat([
+                {'role': 'user', 'content': '2 + 2?'},
+                {'role': 'assistant', 'content': '4'},
+                {'role': 'user', 'content': 'Repeat that.'},
+            ]) == '4'
+        first, follow_up = [call.kwargs['messages'] for call in fake.completion.call_args_list]
+        assert first[0] == {'role': 'system', 'content': 'Be concise.'}
+        assert [m['role'] for m in first] == ['system', 'user']
+        assert follow_up[:2] == first
+        assert [m['role'] for m in follow_up[2:]] == ['assistant', 'user']
+
+    @pytest.mark.parametrize('prompt', ['Override', None])
+    def test_chat_override(self, provider_and_mod, prompt):
+        p, _, fake = provider_and_mod
+        p.system_prompt = 'Default'
+        with mock.patch('time.sleep'):
+            p.chat([{'role': 'user', 'content': 'Hello'}], system_prompt=prompt)
+        messages = fake.completion.call_args.kwargs['messages']
+        assert [m['content'] for m in messages if m['role'] == 'system'] == ([prompt] if prompt else [])
+        assert p.system_prompt == 'Default'
+
+    def test_chat_with_system_message(self, provider_and_mod):
+        p, _, fake = provider_and_mod
+        p.system_prompt = 'Default'
+        with mock.patch('time.sleep'):
+            p.chat([{'role': 'system', 'content': 'Inline'}, {'role': 'user', 'content': 'Hello'}])
+        messages = fake.completion.call_args.kwargs['messages']
+        assert [m['role'] for m in messages] == ['system', 'user']
+        assert messages[0]['content'] == [{'type': 'text', 'text': 'Inline'}]
 
 
 class TestGenerateInner:
