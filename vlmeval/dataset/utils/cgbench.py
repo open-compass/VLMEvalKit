@@ -485,15 +485,16 @@ def post_process_eval_open(response, step):
             except Exception as e:
                 print(f"Error in parsing JSON: {e}, {json_content}")
                 return -1
-        if model_result == -1:
-            if step == 1:
-                match = re.search(r"[012]", response)
-                if match:
-                    model_result = int(match.group())
-            else:
-                match = re.search(r"[01]", response)
-                if match:
-                    model_result = int(match.group())
+            choices = (0, 1, 2) if step == 1 else (0, 1)
+            if isinstance(model_result, str) and model_result.strip() in ("0", "1", "2"):
+                model_result = int(model_result)
+            if isinstance(model_result, bool) or model_result not in choices:
+                return -1
+            return int(model_result)
+
+        match = re.search(r"[012]" if step == 1 else r"[01]", response)
+        if match:
+            model_result = int(match.group())
 
     return model_result
 
