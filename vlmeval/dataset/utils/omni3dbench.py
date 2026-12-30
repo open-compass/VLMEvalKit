@@ -1,3 +1,4 @@
+import re
 from collections import defaultdict
 
 import pandas as pd
@@ -15,6 +16,21 @@ def extract_answer(prediction):
         return prediction
 
 
+def _clean(answer):
+    # "<ans> sofa </ans>" and "sofa." are the answer "sofa"; keep the dot in ".5"
+    return str(answer).strip().strip('"\'').rstrip('.').strip()
+
+
+def _yes_no(text):
+    # First standalone yes/no/true/false word, so "unknown" or "not sure" is not read as "no".
+    for word in re.findall(r'[a-z]+', text.lower()):
+        if word in ('yes', 'true'):
+            return 'yes'
+        if word in ('no', 'false'):
+            return 'no'
+    return None
+
+
 def Omni3DBench_acc(data):
     mra_thresholds = [0.5, 0.45, 0.40, 0.35, 0.3, 0.25, 0.2, 0.15, 0.1, 0.05]
     correct_at_threshold = {key: 0 for key in mra_thresholds}
@@ -30,7 +46,7 @@ def Omni3DBench_acc(data):
         row = data.iloc[i]
         ans_type = row['answer_type']
         gt = row['answer']
-        pred = extract_answer(row['prediction'])
+        pred = _clean(extract_answer(row['prediction']))
 
         # Numeric (count)
         if ans_type == "int":
@@ -43,26 +59,17 @@ def Omni3DBench_acc(data):
             if gt == pred:
                 num_ct_correct += 1
         elif ans_type == "str":
+            gt = str(gt).strip().lower()
             # Yes/No
             if gt in ["yes", "no"]:
                 yn_n += 1
-                try:
-                    if gt in pred.lower():
-                        yn_correct += 1
-                    elif gt == "yes" and "true" in pred.lower():
-                        yn_correct += 1
-                    elif gt == "no" and "false" in pred.lower():
-                        yn_correct += 1
-                except Exception:
-                    continue
-            # Multi-choice
+                if _yes_no(pred) == gt:
+                    yn_correct += 1
+            # Multi-choice: some answers are upper case ("NE", "S", "W")
             else:
                 multi_n += 1
-                try:
-                    if gt == pred.lower():
-                        multi_correct += 1
-                except Exception:
-                    continue
+                if gt == pred.lower():
+                    multi_correct += 1
         elif ans_type == "float":
             # Numeric (other)
             # Calculated Mean Relative Accuracy (MRA) introduced in VSI-Bench (https://arxiv.org/abs/2412.14171)
