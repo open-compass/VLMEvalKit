@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from vlmeval.dataset.tabmwp import TabMWP
-from vlmeval.smp import get_intermediate_file_path, load
+from vlmeval.smp import dump, get_intermediate_file_path, load
 
 
 @pytest.fixture
@@ -14,13 +14,32 @@ def dataset(tmp_path, monkeypatch):
     root = tmp_path / 'images' / 'TabMWP'
     root.mkdir(parents=True)
     items = {
-        '23': dict(question='How much?', unit='$', choices=None, answer='1,200.50',
-                   ques_type='free_text', ans_type='decimal_number', grade=6,
-                   table='hidden cell', solution='hidden solution'),
-        '55': dict(question='Who won?', unit=None, choices=['Ada', 'Pat', 'Jo'], answer='Pat',
-                   ques_type='multi_choice', ans_type='extractive_text', grade=7),
-        '70': dict(question='What fraction?', unit=None, choices=[], answer='1/3',
-                   ques_type='free_text', ans_type='decimal_number', grade=8),
+        '23':
+        dict(question='How much?',
+             unit='$',
+             choices=None,
+             answer='1,200.50',
+             ques_type='free_text',
+             ans_type='decimal_number',
+             grade=6,
+             table='hidden cell',
+             solution='hidden solution'),
+        '55':
+        dict(question='Who won?',
+             unit=None,
+             choices=['Ada', 'Pat', 'Jo'],
+             answer='Pat',
+             ques_type='multi_choice',
+             ans_type='extractive_text',
+             grade=7),
+        '70':
+        dict(question='What fraction?',
+             unit=None,
+             choices=[],
+             answer='1/3',
+             ques_type='free_text',
+             ans_type='decimal_number',
+             grade=8),
     }
     (root / 'problems_test.json').write_text(json.dumps(items))
     return TabMWP('TabMWP')
@@ -41,23 +60,31 @@ def test_table_image_and_question_only(dataset):
     assert '(A) Ada\n(B) Pat\n(C) Jo' in choices
 
 
-def test_scores_use_source_ids_and_official_groups(dataset, tmp_path):
-    path = str(tmp_path / 'answers.xlsx')
-    pd.DataFrame({
+@pytest.mark.parametrize('ext', ['xlsx', 'json'])
+def test_scores_use_source_ids_and_official_groups(dataset, tmp_path, monkeypatch, ext):
+    monkeypatch.setenv('PRED_FORMAT', ext)
+    path = str(tmp_path / f'answers.{ext}')
+    predictions = pd.DataFrame({
         'index': [70, 55, 23],
         'prediction': ['0.334', 'The answer is (B).', '$1,200.5'],
-    }).to_excel(path, index=False)
+    })
+    dump(predictions, path)
     scores = dataset.evaluate(path).iloc[0]
     assert scores['Overall'] == pytest.approx(200 / 3)
     assert scores['free_text'] == scores['decimal_number'] == scores['grade_7_8'] == 50
     assert scores['multi_choice'] == scores['extractive_text'] == scores['grade_1_6'] == 100
-    detail = load(get_intermediate_file_path(path, '_results'))
+    detail = pd.DataFrame(load(get_intermediate_file_path(path, '_results')))
     assert detail.set_index('index')['hit'].to_dict() == {70: False, 55: True, 23: True}
 
 
 @pytest.mark.parametrize('prediction, expected', [
-    ('0.3333', True), ('2/6', True), (r'$\frac{1}{3}$', True),
-    ('0.3', False), ('1/0', False), ('1/3 or 1/2', False), ('', False),
+    ('0.3333', True),
+    ('2/6', True),
+    (r'$\frac{1}{3}$', True),
+    ('0.3', False),
+    ('1/0', False),
+    ('1/3 or 1/2', False),
+    ('', False),
 ])
 def test_numeric_answers(dataset, prediction, expected):
     row = dataset[2]
@@ -66,7 +93,12 @@ def test_numeric_answers(dataset, prediction, expected):
 
 
 @pytest.mark.parametrize('prediction, expected', [
-    ('B', True), ('(b)', True), ('PAT', True), ('A or B', False), ('Z', False), (None, False),
+    ('B', True),
+    ('(b)', True),
+    ('PAT', True),
+    ('A or B', False),
+    ('Z', False),
+    (None, False),
 ])
 def test_choice_answers(dataset, prediction, expected):
     row = dataset[1]
@@ -86,10 +118,11 @@ def test_percentage_request_and_percentage_in_context(tmp_path, monkeypatch):
     root = tmp_path / 'images' / 'TabMWP'
     root.mkdir(parents=True)
     common = dict(unit=None, choices=None, ques_type='free_text', ans_type='decimal_number', grade=7)
-    (root / 'problems_test.json').write_text(json.dumps({
-        '1': dict(common, question='What percentage of students took the bus?', answer='19.4%'),
-        '2': dict(common, question='What is the probability that a book is 25% off?', answer='1/5'),
-    }))
+    (root / 'problems_test.json').write_text(
+        json.dumps({
+            '1': dict(common, question='What percentage of students took the bus?', answer='19.4%'),
+            '2': dict(common, question='What is the probability that a book is 25% off?', answer='1/5'),
+        }))
     data = TabMWP('TabMWP')
     assert 'including the % sign' in data[0]['question']
     assert 'number or fraction' in data[1]['question']

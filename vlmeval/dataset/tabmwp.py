@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from vlmeval.smp import dump, get_intermediate_file_path, load
+from vlmeval.smp import dump, get_intermediate_file_path, load, load_prediction_file
 from .image_base import ImageBaseDataset
 
 
@@ -98,7 +98,7 @@ class TabMWP(ImageBaseDataset):
         return value is not None and value == cls._number(row['answer'], row['unit'])
 
     def evaluate(self, eval_file, **judge_kwargs):
-        predictions = load(eval_file).set_index('index')['prediction']
+        predictions = load_prediction_file(eval_file).set_index('index')['prediction']
         if predictions.empty or not predictions.index.is_unique:
             raise ValueError('Expected nonempty TabMWP predictions with unique problem IDs.')
         data = self.data.set_index('index').loc[predictions.index].copy()
