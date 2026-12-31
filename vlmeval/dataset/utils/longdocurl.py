@@ -2,6 +2,8 @@ import ast
 import re
 from math import isclose
 
+from Levenshtein import distance as levenshtein_distance
+
 EXTRACTOR_PROMPT = """Given the question and analysis, you are tasked to extract answers with required formats from the free-form analysis.
 - Your extracted answers should be one of the following formats: (1) Integer, (2) Float, (3) String and (4) List. If you find the analysis the question can not be answered from the given documents, type "Not answerable". Exception: If the analysis only tells you that it can not read/understand the images or documents, type "Fail to answer".
 - Answers may not meet visibility requirements within questions, such as, one question requires to find answers 'between 7-th to 20-th images' but invisible information in 'image 23' is included in analysis. So, these invisible components should be deprecated and removed from final answers.
@@ -62,22 +64,6 @@ Extracted answer: <concise_answer>Fail to answer</concise_answer>
 Answer format: <answer_format>None</answer_format>
 
 ---"""
-
-
-def levenshtein_distance(s1, s2):
-    if len(s1) > len(s2):
-        s1, s2 = s2, s1
-
-    distances = range(len(s1) + 1)
-    for i2, c2 in enumerate(s2):
-        distances_ = [i2 + 1]
-        for i1, c1 in enumerate(s1):
-            if c1 == c2:
-                distances_.append(distances[i1])
-            else:
-                distances_.append(1 + min((distances[i1], distances[i1 + 1], distances_[-1])))
-        distances = distances_
-    return distances[-1]
 
 
 def anls_compute(groundtruth, prediction, threshold=0.5):
