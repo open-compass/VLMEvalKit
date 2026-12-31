@@ -10,7 +10,7 @@ import pandas as pd
 import torch
 from PIL import Image
 
-from vlmeval.dataset import DATASET_MODALITY, DATASET_TYPE
+from vlmeval.dataset import DATASET_MODALITY, DATASET_TYPE, MUIRDataset
 from vlmeval.smp import cn_string, encode_image_to_base64, splitlen
 from ..base import BaseModel
 
@@ -368,6 +368,8 @@ class LLaVA_Next(BaseModel):
             )
         message = [dict(type="image", value=s) for s in tgt_path]
         message.append(dict(type="text", value=prompt))
+        if dataset == "MUIRBench" and prompt.count("<image>") == len(tgt_path):
+            return MUIRDataset.split_MUIR(message)
         return message
 
     def generate_inner(self, message, dataset=None):
@@ -387,7 +389,7 @@ class LLaVA_Next(BaseModel):
         prompt = self.processor.apply_chat_template(
             conversation, add_generation_prompt=True
         )
-        inputs = self.processor(prompt, images, return_tensors="pt").to(
+        inputs = self.processor(text=prompt, images=images or None, return_tensors="pt").to(
             "cuda", torch.float16
         )
         output = self.model.generate(**inputs, **self.kwargs)
