@@ -146,6 +146,8 @@ def PuzzleVQA_acc(result_file):
 
     res = defaultdict(list)
     for k in categories:
+        if not tot[k]:
+            continue
         res['category'].append(k)
         res['tot'].append(tot[k])
         res['hit'].append(hit[k])

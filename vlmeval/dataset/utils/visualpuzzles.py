@@ -126,6 +126,8 @@ def VisulPuzzles_acc(result_file):
     res = defaultdict(list)
 
     for k in categories:
+        if not tot[k]:
+            continue
         res['category'].append(k)
         res['tot'].append(tot[k])
         res['hit'].append(hit[k])
@@ -145,6 +147,8 @@ def VisulPuzzles_acc(result_file):
             hit_level[level] += 1
 
     for k in difficulties:
+        if not tot_level[k]:
+            continue
         res_level['level'].append(k)
         res_level['tot'].append(tot_level[k])
         res_level['hit'].append(hit_level[k])
