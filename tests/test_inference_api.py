@@ -128,6 +128,33 @@ class TestInferenceApiProcessHelpers(unittest.TestCase):
                 self.assertEqual(status['skip_reason'], 'inference_error')
                 self.assertIn('10', status['error_message'])
 
+    def test_failed_checkpoint_write_preserves_previous_predictions(self):
+        api = _load_inference_api()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg = api.DatasetConfig(
+                dataset_name='Fake',
+                dataset_obj=types.SimpleNamespace(data=api.pd.DataFrame({'index': [10, 20]})),
+                model_name='mock',
+                model_obj=None,
+                work_dir=tmpdir,
+                result_file=str(Path(tmpdir) / 'pred.pkl'),
+                judge_kwargs={},
+            )
+            pipeline = api.APIEvalPipeline([cfg], concurrency=1)
+            self.addCleanup(pipeline._shutdown_executors)
+            checkpoint = pipeline._get_checkpoint_file('Fake')
+            pipeline._save_checkpoint('Fake', {'index': '10', 'prediction': 'first'})
+            previous = checkpoint.read_bytes()
+
+            # Generators cannot be pickled, so serialization fails after opening the file.
+            with self.assertRaises(TypeError):
+                pipeline._save_checkpoint('Fake', {'index': '20', 'prediction': (x for x in 'abc')})
+
+            self.assertEqual(checkpoint.read_bytes(), previous)
+            self.assertEqual(list(Path(tmpdir).iterdir()), [checkpoint])
+            pipeline._save_checkpoint('Fake', {'index': '20', 'prediction': 'retry'})
+            self.assertEqual(_load(checkpoint), {'10': 'first', '20': 'retry'})
+
     def test_async_wait_process_observes_abrupt_exit(self):
         inference_api = _load_inference_api()
         process = mp.Process(target=_exit_abruptly)
