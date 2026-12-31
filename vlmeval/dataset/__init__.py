@@ -24,6 +24,7 @@ from .chartqapro import ChartQAPro
 from .chartx import ChartX
 from .charxiv import CharXiv
 from .cmmmu import CMMMU
+from .colorbench import ColorBench
 from .creation import CreationMMBenchDataset
 from .da2k import DA2K
 from .design2code import Design2Code
@@ -332,7 +333,7 @@ IMAGE_DATASET = [
     MathVision, LENS, MMMUDataset, OCRBench, MathVista, LLaVABench, LLaVABench_KO, VGRPBench, MMVet,  # noqa: E501
     MMVetV2,
     MTVQADataset, TableVQABench, MMLongBench, MemLens, MMLongBenchDoc, VCRDataset, MMDUDataset,
-    DUDE, DocScope, DominoBench, DisasterVQA, MMAD, TSRBench,
+    DUDE, DocScope, DominoBench, DisasterVQA, MMAD, TSRBench, ColorBench,
     LongDocURL, GDPPDF,
     GDPPDFAA, GDPPDFForAC,
     SlideVQA, MUIRDataset, CCOCRDataset, GMAIMMBenchDataset, MMERealWorld,
