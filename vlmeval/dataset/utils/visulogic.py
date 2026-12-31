@@ -28,7 +28,7 @@ def extract_last_boxed_content(text):
             latex_commands = [r'\text{', r'\rm{', r'\mathbf{', '$']
             for cmd in latex_commands:
                 last_boxed_content = last_boxed_content.replace(cmd, '')
-            last_boxed_content = last_boxed_content.replace('}', '')
+            last_boxed_content = last_boxed_content.replace('}', '').strip(' *()[]')
 
         if (
             "LETTER".lower() in last_boxed_content.lower()
@@ -56,6 +56,10 @@ def extract_lang_content(ans):
         ):
             return c
 
+    bare_ans = ans.strip(' \n*()[].').upper()
+    if bare_ans in Option_list:
+        return bare_ans
+
     lower_ans = ans.lower()
     for flag in [
         "answer:",
@@ -75,7 +79,7 @@ def extract_lang_content(ans):
         if flag in lower_ans:
             lower_ans = lower_ans.split(flag)[-1].strip()
             lower_ans = lower_ans.split('\n')[0].split('.')[0]
-            upper_ans = lower_ans.upper()
+            upper_ans = lower_ans.upper().strip(' *()[]')
             if upper_ans in Option_list:
                 return upper_ans
 
