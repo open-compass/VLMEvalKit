@@ -7,11 +7,9 @@ import pandas as pd
 def report_acc_hrbench(df):
     cycle_group = df.groupby('cycle_category')
     result_dic = defaultdict(list)
-    avg_dic = defaultdict(int)
+    cycle_scores = defaultdict(list)
 
-    count = 0
     for key, data_value in cycle_group:
-        count += 1
         _, resp_dic = hrbench_score(data_value)
 
         for task_type, accuracy in resp_dic.items():
@@ -19,11 +17,11 @@ def report_acc_hrbench(df):
             result_dic['type'].append(task_type)
             result_dic['accuracy'].append(accuracy)
 
-            avg_dic[task_type] += accuracy
-    for task_type, accuracy in avg_dic.items():
+            cycle_scores[task_type].append(accuracy)
+    for task_type, accuracies in cycle_scores.items():
         result_dic['cycle'].append('Average')
         result_dic['type'].append(task_type)
-        result_dic['accuracy'].append(accuracy / count)
+        result_dic['accuracy'].append(np.mean(accuracies))
     result_pd = pd.DataFrame(result_dic)
 
     return result_pd
