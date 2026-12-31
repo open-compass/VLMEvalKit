@@ -189,6 +189,7 @@ from .videott import VideoTT
 from .viewspatialbench import ViewSpatialBench
 from .vikon import VIKON
 from .visfactor import VisFactor
+from .visnumbench import VisNumBench
 from .visualoverload import VisualOverload
 from .vl_rewardbench import VLRewardBench
 from .vladbench import VLADBench
@@ -365,7 +366,7 @@ IMAGE_DATASET = [
     WildprobeDataset,
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
-    VIALS, OCRMetaReasoning,
+    VIALS, OCRMetaReasoning, VisNumBench,
 ]
 
 # add by EASI team
