@@ -234,11 +234,12 @@ Please analyze these images and provide the answer to the question about the vid
 
             data = load(eval_file)
 
-            for idx in data['index']:
-                ans = data.loc[data['index'] == idx, 'answer'].values[0]
-                pred = str(data.loc[data['index'] == idx, 'prediction'].values[0])
-
-                data.loc[idx, 'score'] = int(extract_characters_regex(remove_think_blocks(pred)) == ans)
+            scores = []
+            for _, row in data.iterrows():
+                pred = remove_think_blocks(str(row['prediction']))
+                ans = str(row['answer']).strip()
+                scores.append(int(extract_characters_regex(pred) == ans))
+            data['score'] = scores
 
             dump(data, score_file)
 
