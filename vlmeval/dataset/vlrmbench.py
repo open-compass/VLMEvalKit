@@ -257,10 +257,10 @@ class VLRMBench(ImageBaseDataset):
                 model_answer = item.get('prediction', '')
 
                 # 关键词匹配逻辑（与get_fores_eval_res.py一致）
-                if task_gt is True:
+                if task_gt == 1:
                     if re.search(r'\b(yes|true)\b', model_answer, re.IGNORECASE):
                         acc_sample += 1
-                elif task_gt is False:
+                elif task_gt == 0:
                     if re.search(r'\b(no|false)\b', model_answer, re.IGNORECASE):
                         acc_sample += 1
 
