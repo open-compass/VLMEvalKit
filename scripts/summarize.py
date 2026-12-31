@@ -90,13 +90,18 @@ def resolve_model_name(run_dir: Path) -> str:
     return str(run_status.get('model_name') or run_dir.parent.name)
 
 
-def dedupe_column_names(names):
-    counts = {}
+def dedupe_column_names(names, reserved=()):
+    names = list(map(str, names))
+    counts = dict.fromkeys(reserved, 1)
+    # Keep literal model names (e.g. "model#2") available for their own runs.
+    occupied = set(names).union(reserved)
     deduped_names = []
     for name in names:
-        name = str(name)
-        counts[name] = counts.get(name, 0) + 1
-        deduped_names.append(name if counts[name] == 1 else f'{name}#{counts[name]}')
+        count = counts.get(name, 0) + 1
+        while count > 1 and f'{name}#{count}' in occupied:
+            count += 1
+        counts[name] = count
+        deduped_names.append(name if count == 1 else f'{name}#{count}')
     return deduped_names
 
 
@@ -120,7 +125,8 @@ def build_verbose_report_rows(rows):
 
 
 def build_summary_rows(run_reports, benchmark_order=None):
-    model_columns = dedupe_column_names([report['model_name'] for report in run_reports])
+    fixed_columns = ['benchmark', 'primary_metric']
+    model_columns = dedupe_column_names([report['model_name'] for report in run_reports], fixed_columns)
     merged_rows = {}
     benchmark_filter = set(benchmark_order) if benchmark_order is not None else None
 
@@ -147,7 +153,7 @@ def build_summary_rows(run_reports, benchmark_order=None):
     else:
         ordered_benchmarks = [benchmark for benchmark in benchmark_order if benchmark in benchmark_to_keys]
 
-    ordered_columns = ['benchmark', 'primary_metric', *model_columns]
+    ordered_columns = fixed_columns + model_columns
     summary_rows = []
     for benchmark in ordered_benchmarks:
         row_keys = benchmark_to_keys[benchmark]
