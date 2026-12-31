@@ -180,8 +180,8 @@ def report_acc_MMSci(df):
 
     full_acc_df = pd.concat([subject_acc, category_acc, overall_acc], ignore_index=True)
     column_order = ['subject', 'Fig2Cap', 'SubFig2Cap', 'SubCap2Fig', 'Avg']
-    full_acc_df = full_acc_df[column_order]
-    return full_acc_df
+    # A prediction subset may omit entire settings. Keep their columns empty after averaging.
+    return full_acc_df.reindex(columns=column_order)
 
 
 def report_topviewrs_acc(df):
