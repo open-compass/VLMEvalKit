@@ -13,4 +13,6 @@ class SetPrecision:
         responses = cast_to_set(responses)
         targets = cast_to_set(targets)
 
+        if not responses:
+            return float(not targets)
         return set_precision(responses, targets)
