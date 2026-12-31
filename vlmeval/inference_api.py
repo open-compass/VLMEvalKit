@@ -2,6 +2,8 @@ import asyncio
 import json
 import math
 import multiprocessing as mp
+import pickle
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -364,7 +366,7 @@ class APIEvalPipeline:
         return results
 
     def _save_checkpoint(self, dataset_alias_name: str, result: dict):
-        """Save results to checkpoint file threading-safety."""
+        """Atomically update the checkpoint without losing earlier predictions on failure."""
         checkpoint_file = self._get_checkpoint_file(dataset_alias_name)
 
         with self.file_locks[dataset_alias_name]:
@@ -375,7 +377,12 @@ class APIEvalPipeline:
 
             results[result['index']] = result['prediction']
 
-            dump(results, str(checkpoint_file))
+            # Close the new pickle before replacing the last readable checkpoint.
+            with tempfile.TemporaryDirectory(dir=checkpoint_file.parent) as tmpdir:
+                pending = Path(tmpdir) / checkpoint_file.name
+                with pending.open('wb') as stream:
+                    pickle.dump(results, stream)
+                pending.replace(checkpoint_file)
 
     def _save_final_result(self, dataset_alias_name: str) -> bool:
         """Save the final inference result file."""
