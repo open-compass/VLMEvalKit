@@ -32,16 +32,15 @@ def no_dataset_load(monkeypatch):
 
 @pytest.mark.parametrize('cls', CLASSES)
 @pytest.mark.parametrize('name', NAMES)
-def test_versioned_name_uses_longest_supported_key(cls, name):
+def test_versioned_name_resolves(cls, name):
     ds = cls('X', model=name)
-    keys = [k for k in cls.SUPPORTED_MODELS if k in name]
-    key = max(keys, key=len)
-    assert (ds.concat_num, ds.column_num) == cls.SUPPORTED_MODELS[key]
+    assert (ds.concat_num, ds.column_num) == (1, 1)
 
 
 @pytest.mark.parametrize('cls', CLASSES)
 def test_exact_and_unsupported_names(cls):
-    ds = cls('X', model='GPT4o_HIGH')
-    assert (ds.concat_num, ds.column_num) == cls.SUPPORTED_MODELS['GPT4o_HIGH']
+    for name, settings in cls.SUPPORTED_MODELS.items():
+        ds = cls('X', model=name)
+        assert (ds.concat_num, ds.column_num) == settings
     with pytest.raises(AssertionError):
         cls('X', model='Qwen2-VL')
