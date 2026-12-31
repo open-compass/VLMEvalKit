@@ -102,7 +102,7 @@ def evaluate_wtq(data, score_keys):
 
         predicted_strings = tsv_unescape_list(pred)
         predicted_values = to_value_list(predicted_strings)
-        correct = check_denotation(target_values, predicted_values)
+        correct = bool(pred.strip()) and check_denotation(target_values, predicted_values)
         num_examples += 1
         score = 0
         if correct:
@@ -131,8 +131,9 @@ def evaluate_fintabnet(data, score_keys):
     for instance in data:
         pred, preds = fintabnet_normalize(instance['prediction'])
         gt, gts = fintabnet_normalize(instance['answer'])
-        correct = 1 if gt == pred else 0
-        _correct = any(_pred == _gt for _pred in preds for _gt in gts)
+        answered = bool(instance['prediction'].strip())
+        correct = answered and gt == pred
+        _correct = answered and any(_pred == _gt for _pred in preds for _gt in gts)
         num_examples += 1
         score, _score = 0, 0
         if correct:
