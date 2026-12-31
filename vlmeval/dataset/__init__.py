@@ -195,6 +195,7 @@ from .vladbench import VLADBench
 from .vlm2bench import VLM2Bench
 from .vlmbias import VLMBias
 from .vlrmbench import VLRMBench
+from .voicebench import VoiceBenchAdvBenchDataset, VoiceBenchMCQDataset
 from .vrbench import VRBenchDataset
 from .vsibench import VsiBench, VsiSuperCount, VsiSuperRecall
 from .vue_tr import VUETR
@@ -395,7 +396,7 @@ VIDEO_DATASET += [
     SiteBenchVideo, VsiBench, VsiSuperRecall, VsiSuperCount, MMSIVideoBench, STIBench, DSRBench
 ]  # noqa: E501
 
-AUDIO_DATASET = [MMSUDataset]
+AUDIO_DATASET = [MMSUDataset, VoiceBenchMCQDataset, VoiceBenchAdvBenchDataset]
 
 TEXT_DATASET = [
     TextMCQDataset, SGI_Bench_Wet_Experiment, SGI_Bench_Dry_Experiment,
