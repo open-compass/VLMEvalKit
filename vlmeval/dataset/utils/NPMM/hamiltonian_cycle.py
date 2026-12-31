@@ -74,6 +74,19 @@ def validation(graph, answer):
             return True, -1, f"node {path[i]} is visited more than once"
         visited.add(path[i])
 
+    all_nodes = {str(node) for node in adjacency_list}
+    for neighbors in adjacency_list.values():
+        for node in neighbors:
+            if not isinstance(node, bool):
+                all_nodes.add(str(node))
+    if not all_nodes:
+        return True, -1, "graph has no nodes"
+    visited_nodes = {str(node) for node in visited}
+    if visited_nodes != all_nodes:
+        missing = sorted(all_nodes - visited_nodes)
+        extra = sorted(visited_nodes - all_nodes)
+        return True, -1, f"path does not match all graph nodes: missing {missing}, extra {extra}"
+
     # 4. 检查相邻节点之间是否有边连接
     for i in range(len(path) - 1):
         current = str(path[i])  # 转为字符串，因为adjacency_list的键可能是字符串
