@@ -29,7 +29,7 @@ def process_punctuation(inText):
             outText = outText.replace(p, '')
         else:
             outText = outText.replace(p, ' ')
-    outText = periodStrip.sub('', outText, re.UNICODE)
+    outText = periodStrip.sub('', outText)
     return outText
 
 
