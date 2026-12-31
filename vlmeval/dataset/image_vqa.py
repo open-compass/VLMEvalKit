@@ -2267,6 +2267,11 @@ class MTVQADataset(ImageBaseDataset):
         return msgs
 
 
+def _table_predictions(predictions):
+    # Empty cells in prediction files load as NaN, including entire columns of missing answers.
+    return predictions.astype('string').fillna('').str.replace('^Answer: ', '', regex=True)
+
+
 class WildDocBenchmark(ImageBaseDataset):
     TYPE = 'VQA'
     DATASET_URL = {
@@ -2341,9 +2346,7 @@ class WildDocBenchmark(ImageBaseDataset):
         from .utils.tablevqabench import (evaluate_fintabnet, evaluate_tabfact,  # noqa: F401
                                           evaluate_wtq)
 
-        data['prediction'] = data['prediction'].str.replace('^Answer: ',
-                                                            '',
-                                                            regex=True)
+        data['prediction'] = _table_predictions(data['prediction'])
         ##################
         TableVQA_res = {
             "fintabnetqa": [],
@@ -2361,7 +2364,10 @@ class WildDocBenchmark(ImageBaseDataset):
                                               tsv_unescape_list)
 
             subset = line["index"].split("-")[1]
-            if subset == "fintabnetqa":
+            if not pred.strip():
+                gt = ans
+                correct = 0
+            elif subset == "fintabnetqa":
                 pred, preds = fintabnet_normalize(pred)
                 gt, gts = fintabnet_normalize(ans)
                 correct = 1 if gt == pred or any(_pred == _gt
@@ -2494,9 +2500,7 @@ class TableVQABench(ImageBaseDataset):
         data = load(eval_file)
         assert 'answer' in data and 'prediction' in data
 
-        data['prediction'] = data['prediction'].str.replace('^Answer: ',
-                                                            '',
-                                                            regex=True)
+        data['prediction'] = _table_predictions(data['prediction'])
         data_group = dict(tuple(data.groupby('split')))
         eval_result = {'split': [], 'average_scores': []}
         for split in ['fintabnetqa', 'vtabfact', 'vwtq', 'vwtq_syn']:
