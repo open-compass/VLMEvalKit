@@ -173,7 +173,10 @@ class DUDE(ImageBaseDataset):
                     for i in range(len(concatenated_images))
                 ]
             else:
-                tgt_path = ['_'.join(old_tgt_path[0].split('_')[:-1]) + '_concat_all.jpg']
+                tgt_path = [
+                    '_'.join(old_tgt_path[0].split('_')[:-1]) + '_concat_all_{}.jpg'.format(i)
+                    for i in range(len(concatenated_images))
+                ]
 
             for path, concatenated_image in zip(tgt_path, concatenated_images):
                 if not read_ok(path):
