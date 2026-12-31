@@ -8,10 +8,18 @@ ZW_RE = re.compile(
     r'[\u200b\u200c\u200d\ufeff]'
 )
 
-# Generic numeric pattern: integer / float / scientific notation
-NUMERIC_PATTERN = r'[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?'
+# Generic numeric pattern: integer / float / scientific notation.
+# An integer part may use US thousands separators ("3,000", "12,345.6"). The
+# grouped alternative is tried first, and it needs at least one ",ddd" group,
+# so "2020, there" still yields 2020. Use _to_float() to convert a match.
+NUMERIC_PATTERN = r'[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d*\.\d+|\d+)(?:[eE][-+]?\d+)?'
 
 _NUM_RE = re.compile(NUMERIC_PATTERN)
+
+
+def _to_float(num: str) -> float:
+    return float(num.replace(',', ''))
+
 
 # <answer>...</answer> block with a leading option letter (A–J)
 TAGGED_ANSWER_BLOCK = re.compile(
@@ -217,7 +225,7 @@ def _after_think(text: str) -> str:
 def _last_number(s: str):
     nums = re.findall(_NUM_RE, s)
     if nums:
-        return float(nums[-1])
+        return _to_float(nums[-1])
     return None
 
 
@@ -229,9 +237,15 @@ def build_word2num(max_n: int = 99, lang: str = "en"):
     return mapping
 
 
-WORD2NUM = build_word2num(20)
+WORD2NUM = build_word2num(99)
+# Longest words first, so that "twenty-one" is replaced as a whole instead of
+# as "twenty" and "one" ("20-1", which then parses as -1). num2words spells
+# compounds with a hyphen; a space ("twenty one") is accepted as well.
 WORD_NUMBER_PATTERN = re.compile(
-    r"\b(" + "|".join(re.escape(w) for w in WORD2NUM.keys()) + r")\b",
+    r"\b("
+    + "|".join(r'[-\s]'.join(re.escape(part) for part in w.split('-'))
+               for w in sorted(WORD2NUM.keys(), key=len, reverse=True))
+    + r")\b",
     flags=re.IGNORECASE,
 )
 
@@ -242,7 +256,7 @@ def normalize_number_words(text: str) -> str:
     with their Arabic numeral strings.
     """
     def _repl(m: re.Match) -> str:
-        key = m.group(1).lower()
+        key = re.sub(r'\s+', '-', m.group(1).lower())
         val = WORD2NUM.get(key)
         # Fallback: if not found in WORD2NUM, keep original text
         return str(val) if val is not None else m.group(0)
@@ -269,7 +283,7 @@ def can_match_na(pred):
             m = TAGGED_NUMERIC_ANSWER.search(text)
             if m:
                 try:
-                    return float(m.group(1))
+                    return _to_float(m.group(1))
                 except Exception:
                     pass
 
@@ -286,8 +300,8 @@ def can_match_na(pred):
             if nums:
                 uniq = sorted(set(nums))
                 if len(uniq) == 1:
-                    return float(uniq[0])
-                return float(nums[-1])
+                    return _to_float(uniq[0])
+                return _to_float(nums[-1])
 
         return None
     except Exception:
