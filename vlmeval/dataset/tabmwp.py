@@ -86,14 +86,19 @@ class TabMWP(ImageBaseDataset):
         text = re.sub(r'^(?:the (?:final )?answer is |(?:final )?answer:\s*)', '', text, flags=re.I)
         choices = row['choices']
         if choices:
-            match = re.fullmatch(r'(?:\(([A-Z])\)|([A-Z]))\.?', text, re.I)
-            if match:
-                i = ord((match[1] or match[2]).upper()) - ord('A')
-                if i >= len(choices):
-                    return False
-                text = choices[i]
             answer = row['answer'].casefold()
-            return text.casefold() in (answer, answer + '.')
+            text = text.casefold()
+            # A copied option such as "(B) Friday" must agree in both label and text.
+            option = re.fullmatch(r'\(([a-z])\)\s+(.+)', text)
+            if option:
+                if option[2] not in (answer, answer + '.'):
+                    return False
+                text = option[1]
+            match = re.fullmatch(r'(?:\(([a-z])\)|([a-z]))\.?', text)
+            if match:
+                i = ord(match[1] or match[2]) - ord('a')
+                return i < len(choices) and choices[i].casefold() == answer
+            return text in (answer, answer + '.')
         value = cls._number(text, row['unit'])
         return value is not None and value == cls._number(row['answer'], row['unit'])
 
