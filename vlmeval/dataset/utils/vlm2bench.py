@@ -43,6 +43,7 @@ def common_process_results(results):
     """
     return results
 
+
 ##########################################
 # 2. TF Pair Task Evaluation (suitable for gc-mat, gc-trk, oc-cpr, pc-cpr)
 ##########################################
@@ -97,43 +98,71 @@ def tf_pair_aggregate_accuracy(results):
             correct_groups += 1
     return (correct_groups / total_groups) * 100 if total_groups > 0 else 0
 
+
 ##########################################
 # 3. CNT Task Evaluation (suitable for oc-cnt, pc-cnt)
 ##########################################
 
-
 NUM_WORDS = {
-    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
-    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
-    "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
-    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100, "thousand": 1000,
+    "zero": 0,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+    "thirteen": 13,
+    "fourteen": 14,
+    "fifteen": 15,
+    "sixteen": 16,
+    "seventeen": 17,
+    "eighteen": 18,
+    "nineteen": 19,
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
+    "hundred": 100,
+    "thousand": 1000,
 }
 PENALTY_FACTOR = 10
 L_MAX = 4
 
 
 def words_to_num(s):
-    s = s.lower().replace('-', ' ').replace('and', ' ')
+    s = re.sub(r'\band\b', ' ', s.lower().replace('-', ' '))
     tokens = s.split()
+    if not tokens:
+        return None
     total = 0
     current = 0
+    has_current = False
     for token in tokens:
         if token in NUM_WORDS:
             scale = NUM_WORDS[token]
-            if scale in (100, 1000):
-                if current == 0:
-                    current = 1
-                current *= scale
-                total += current
+            if scale == 100:
+                current = (current if has_current else 1) * scale
+                has_current = True
+            elif scale == 1000:
+                total += (current if has_current else 1) * scale
                 current = 0
+                has_current = False
             else:
                 current += scale
+                has_current = True
         else:
             return None
-    total += current
-    return total if total != 0 else None
+    return total + current
 
 
 def extract_numbers(text):
@@ -200,7 +229,7 @@ def cnt_aggregate_metric(results):
                     max_error = 1
                 relative_error = raw_diff / max_error
                 weight = L_MAX / image_seq_len
-                penalty = weight * (relative_error ** (1.0 / PENALTY_FACTOR))
+                penalty = weight * (relative_error**(1.0 / PENALTY_FACTOR))
                 norm_score = 100 * (1 - penalty) if penalty < 1 else 0.0
         total_norm_score += norm_score
     return total_norm_score / total_count if total_count > 0 else 0
