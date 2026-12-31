@@ -153,11 +153,9 @@ def get_single_choice_prediction(response, all_choices, index2ans):
     if len(candidates) > 0:
         positions = {}
         for c in candidates:
-            pos = response.find(f' {c} ')
-            if pos == -1:
-                pos = response.find(f'({c})')
-            if pos == -1:
-                pos = response.find(str(index2ans[c]))
+            patterns = (f' {c} ', f' {c}.', f' {c},', f'({c})')
+            letter_pos = [p for p in (response.find(pat) for pat in patterns) if p != -1]
+            pos = min(letter_pos) if letter_pos else response.find(str(index2ans[c]))
             if pos != -1:
                 positions[c] = pos
 
