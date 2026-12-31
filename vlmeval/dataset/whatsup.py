@@ -75,10 +75,16 @@ class WhatsUp(ImageMCQDataset):
     @staticmethod
     def _choice(row):
         text = str(row['prediction']).strip().rstrip('.').strip()
-        match = re.fullmatch(r'(?:the answer is |answer:\s*)?(?:\(([A-D])\)|([A-D]))', text, re.I)
+        text = re.sub(r'^(?:the answer is |answer:\s*)', '', text, flags=re.I)
+        match = re.fullmatch(r'(?:\(([A-D])\)|([A-D]))', text, re.I)
         if match:
             return (match[1] or match[2]).upper()
-        return next((key for key in 'ABCD' if text.casefold() == row[key].casefold()), None)
+        # A copied option must match the full caption displayed beside that letter.
+        text = text.casefold()
+        for key in 'ABCD':
+            if text in (row[key].casefold(), f'{key}. {row[key]}'.casefold()):
+                return key
+        return None
 
     @classmethod
     def report_primary_metric(cls, metrics):
