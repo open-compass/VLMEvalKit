@@ -1,6 +1,7 @@
 import math
 import numbers
 import random
+import re
 
 import numpy as np
 import torch
@@ -9,6 +10,18 @@ from PIL import Image, ImageOps
 
 from vlmeval.smp import load
 from .multiple_choice import extract_answer_from_item
+
+_OPTION_PREFIX_RE = re.compile(r'^(?:\(\s*([a-z])\s*\)(?:[.:,]?)(?=\s|$)|([a-z])(?:[.):](?=\s|$)|$))')
+
+
+def _match_option_prefix(pred, gt_option):
+    gt_match = _OPTION_PREFIX_RE.match(str(gt_option).lower().strip())
+    pred_match = _OPTION_PREFIX_RE.match(str(pred).lower().strip())
+    if not gt_match or not pred_match:
+        return False
+    gt_letter = gt_match.group(1) or gt_match.group(2)
+    pred_letter = pred_match.group(1) or pred_match.group(2)
+    return pred_letter == gt_letter
 
 
 def get_dimension_rating(data_path):
@@ -34,44 +47,27 @@ def get_dimension_rating(data_path):
 
 
 def check_ans(pred, gt):
-    flag = False
+    if not str(pred).strip():
+        return False
 
-    pred_list = pred.lower().strip().split(' ')
-    pred_option, _ = pred_list[0], ' '.join(pred_list[1:])
-    gt_list = gt.lower().strip().split(' ')
-    gt_option, gt_content = gt_list[0], ' '.join(gt_list[1:])
-    if gt_content[-1] == '.':
-        gt_content = gt_content[:-1]
-
-    if pred_option.replace('.', '') in gt_option:
-        flag = True
-    elif gt_option in pred_option:
-        flag = True
-
-    return flag
+    gt_option = gt.lower().strip().split(' ')[0]
+    return _match_option_prefix(pred, gt_option)
 
 
 def check_ans_with_model(pred, gt, model, item, dataset_name='MVBench'):
-    flag = False
+    if not str(pred).strip():
+        return False
 
-    pred_list = pred.lower().strip().split(' ')
-    pred_option, _ = pred_list[0], ' '.join(pred_list[1:])
-    gt_list = gt.lower().strip().split(' ')
-    gt_option, gt_content = gt_list[0], ' '.join(gt_list[1:])
-    if gt_content[-1] == '.':
-        gt_content = gt_content[:-1]
-
-    if pred_option.replace('.', '') in gt_option:
-        flag = True
-    elif gt_option in pred_option:
-        flag = True
-    elif extract_answer_from_item(model, item, dataset_name)['opt'] == item['answer']:
-        flag = True
-
-    return flag
+    gt_option = gt.lower().strip().split(' ')[0]
+    if _match_option_prefix(pred, gt_option):
+        return True
+    return extract_answer_from_item(model, item, dataset_name)['opt'] == item['answer']
 
 
 def check_ans_advanced(pred, gt):
+    if not str(pred).strip():
+        return False
+
     number_table = {
         0: 'zero',
         1: 'one',
@@ -84,13 +80,10 @@ def check_ans_advanced(pred, gt):
         8: 'eight',
         9: 'nine',
     }
-    flag = False
 
-    pred_list = pred.lower().strip().split(' ')
-    pred_option, _ = pred_list[0], ' '.join(pred_list[1:])
     gt_list = gt.lower().strip().split(' ')
     gt_option, gt_content = gt_list[0], ' '.join(gt_list[1:])
-    if gt_content[-1] == '.':
+    if gt_content.endswith('.'):
         gt_content = gt_content[:-1]
 
     try:
@@ -99,14 +92,10 @@ def check_ans_advanced(pred, gt):
     except Exception:
         pass
 
-    if pred_option.replace('.', '') in gt_option:
-        flag = True
-    elif gt_option in pred_option:
-        flag = True
-    elif gt_content.lower().strip('. \n') in pred.lower().strip('. \n'):
-        flag = True
-
-    return flag
+    gt_clean = gt_content.lower().strip('. \n')
+    if _match_option_prefix(pred, gt_option):
+        return True
+    return bool(gt_clean and gt_clean in pred.lower().strip('. \n'))
 
 
 class GroupRandomCrop(object):

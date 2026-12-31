@@ -10,6 +10,7 @@ import torchvision
 from PIL import Image, ImageOps
 
 from vlmeval.dataset.utils.multiple_choice import extract_answer_from_item
+from vlmeval.dataset.utils.mvbench import _match_option_prefix
 from vlmeval.smp.file import load
 
 
@@ -212,33 +213,13 @@ def check_ans(pred, gt):
     Returns:
         bool: True if the predicted answer matches the ground truth, False otherwise.
     """
-    # Convert both predictions and ground truths to lowercase and split them into options and contents
-    flag = False
+    if not str(pred).strip():
+        return False
 
-    # Split prediction into option and content
-    pred_list = pred.lower().strip().split(' ')
-    pred_option, _ = pred_list[0], ' '.join(pred_list[1:])
-
-    # Split ground truth into option and content
-    gt_list = gt.lower().strip().split(' ')
-    gt_option, gt_content = gt_list[0], ' '.join(gt_list[1:])
-
-    # Remove trailing period from ground truth content if present
-    if gt_content[-1] == '.':
-        gt_content = gt_content[:-1]
-
-    # Check for matching conditions
-    # Condition 1: If the predicted option is a substring of the ground truth option
-    if pred_option.replace('.', '') in gt_option:
-        flag = True
-    # Condition 2: If the ground truth option is a substring of the predicted option
-    elif gt_option in pred_option:
-        flag = True
-    # Condition 3: If the ground truth is a substring of the predicted answer
-    elif gt in pred:
-        flag = True
-
-    return flag
+    gt_option = gt.lower().strip().split(' ')[0]
+    if _match_option_prefix(pred, gt_option):
+        return True
+    return gt in pred
 
 
 def check_ans_with_model(pred, gt, model, item, dataset_name='MVBench'):
@@ -255,34 +236,19 @@ def check_ans_with_model(pred, gt, model, item, dataset_name='MVBench'):
     Returns:
         bool: True if the predicted answer matches the ground truth, False otherwise.
     """
-    # Initialize flag to track match status
-    flag = False
+    if not str(pred).strip():
+        return False
 
-    # Preprocess prediction and ground truth by converting to lowercase and splitting into options and contents
-    pred_list = pred.lower().strip().split(' ')
-    pred_option, _ = pred_list[0], ' '.join(pred_list[1:])
-    gt_list = gt.lower().strip().split(' ')
-    gt_option, gt_content = gt_list[0], ' '.join(gt_list[1:])
-
-    # Remove trailing period from ground truth content if presen
-    if gt_content[-1] == '.':
-        gt_content = gt_content[:-1]
-
-    # Check for matching conditions
-    # Condition 1: If the predicted option is a substring of the ground truth option
-    if pred_option.replace('.', '') in gt_option:
-        flag = True
-    # Condition 2: If the ground truth option is a substring of the predicted option
-    elif gt_option in pred_option:
-        flag = True
-    # Condition 3: Use the provided model to verify the answer
-    elif extract_answer_from_item(model, item, dataset_name)['opt'] == item['answer']:
-        flag = True
-
-    return flag
+    gt_option = gt.lower().strip().split(' ')[0]
+    if _match_option_prefix(pred, gt_option):
+        return True
+    return extract_answer_from_item(model, item, dataset_name)['opt'] == item['answer']
 
 
 def check_ans_advanced(pred, gt):
+    if not str(pred).strip():
+        return False
+
     number_table = {
         0: 'zero',
         1: 'one',
@@ -295,13 +261,10 @@ def check_ans_advanced(pred, gt):
         8: 'eight',
         9: 'nine',
     }
-    flag = False
 
-    pred_list = pred.lower().split(' ')
-    pred_option, _ = pred_list[0], ' '.join(pred_list[1:])
-    gt_list = gt.lower().split(' ')
+    gt_list = gt.lower().strip().split(' ')
     gt_option, gt_content = gt_list[0], ' '.join(gt_list[1:])
-    if gt_content[-1] == '.':
+    if gt_content.endswith('.'):
         gt_content = gt_content[:-1]
 
     try:
@@ -310,14 +273,10 @@ def check_ans_advanced(pred, gt):
     except Exception:
         pass
 
-    if pred_option.replace('.', '') in gt_option:
-        flag = True
-    elif gt_option in pred_option:
-        flag = True
-    elif gt_content.lower().strip('. \n') in pred.lower().strip('. \n'):
-        flag = True
-
-    return flag
+    gt_clean = gt_content.lower().strip('. \n')
+    if _match_option_prefix(pred, gt_option):
+        return True
+    return bool(gt_clean and gt_clean in pred.lower().strip('. \n'))
 
 
 class GroupRandomCrop(object):
