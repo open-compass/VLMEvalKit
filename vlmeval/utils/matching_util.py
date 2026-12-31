@@ -26,6 +26,15 @@ def can_infer_last_option(answer, choices):
     lines = [line.strip() for line in answer.splitlines() if line.strip()]
     if not lines:
         return False
+    # In "A. D", D can be the text of option A. Don't pick the last line of a copied option list.
+    intro = r'(?i:(?:the\s+)?(?:(?:final|correct|best)\s+)?answer(?:\s+is)?\s*[:：])'
+    labeled = r'([A-Z])[.)]\s+(.+)'
+    pair = re.fullmatch(intro + r'\s*' + labeled, lines[-1])
+    if not pair and (len(lines) == 1 or re.fullmatch(intro, lines[-2])):
+        pair = re.fullmatch(labeled, lines[-1])
+    if pair and pair[1] in choices and pair[2] == str(choices[pair[1]]).strip():
+        return pair[1]
+
     final_line = re.sub(r'\\boxed\{\s*([A-Z])\s*\}', r'\1', lines[-1])
     final_line = re.sub(r'[*`$]', '', final_line).strip()
     label = r'[\(\[]?([A-Z])[\)\]]?[.。!]?'
