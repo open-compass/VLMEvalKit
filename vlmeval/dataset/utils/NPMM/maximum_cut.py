@@ -55,10 +55,6 @@ def validation(question, answer):
         else:
             set2 = [int(x.strip()) for x in set2_str.split(',') if x.strip() != '']
 
-        # 去除每个集合内的重复元素
-        set1 = sorted(list(set(set1)))
-        set2 = sorted(list(set(set2)))
-
     except Exception as e:
         return True, penalty_value, f"failed to parse partition: {str(e)}"
 
