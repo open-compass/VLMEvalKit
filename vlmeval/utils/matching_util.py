@@ -16,6 +16,16 @@ logger = get_logger(__name__)
 _VERBOSE_ANSWER_RE = re.compile(r"(?i)(?:correct\s+)?answer\s+is\s+\**(?!(?-i:a)\s+[a-z])([ABCD])\b\**")
 
 
+def _is_negated_option(splits, option):
+    """Whether the final words put "not" or "never" right before the option, e.g. "The answer is not C".
+
+    Wording after the label ("C is incorrect") is not treated as a rejection: it is how a reply selects
+    the option in questions such as "Which statement is false?".
+    """
+    start = max(len(splits) - 4, 1)
+    return any(splits[i] == option and splits[i - 1].lower() in ('not', 'never') for i in range(start, len(splits)))
+
+
 def _verbose_enabled():
     # Any set value used to count as on, including VERBOSE=0 and VERBOSE=false.
     return os.environ.get('VERBOSE', '').strip().lower() not in ('', '0', 'false', 'no', 'off')
@@ -81,7 +91,7 @@ def can_infer_option(answer, choices):
                 logger.info(f'A might be a quantifier in the string: {answer}.')
             return False
         for ch in choices:
-            if ch in splits[-4:]:
+            if ch in splits[-4:] and not _is_negated_option(splits, ch):
                 return ch
     elif count == 0 and count_choice(splits, {'Z', ''}) == 1:
         return 'Z'
