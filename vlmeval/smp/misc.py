@@ -126,6 +126,11 @@ def listinstr(lst, s):
     return False
 
 
+def longest_key_in(keys, s):
+    """Return the longest key of `keys` contained in `s` (None if there is none)."""
+    return max((k for k in keys if k in s), key=len, default=None)
+
+
 def d2df(D):
     return pd.DataFrame({x: [D[x]] for x in D})
 
