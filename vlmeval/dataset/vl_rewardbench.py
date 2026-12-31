@@ -117,7 +117,11 @@ class VLRewardBench(ImageBaseDataset):
             raw_data = VLRewardBench('VL-RewardBench').data
             data = load(eval_file)
             data['prediction'] = [str(x) for x in data['prediction']]
-            data['human_ranking'] = [literal_eval(x) for x in raw_data['answer']]
+            indices = data['index'].astype(str)
+            if not indices.is_unique:
+                raise ValueError('VL-RewardBench predictions must have unique indices')
+            rankings = raw_data.set_index(raw_data['index'].astype(str), verify_integrity=True)['answer']
+            data['human_ranking'] = [literal_eval(x) for x in rankings.loc[indices]]
 
             judge_kwargs['temperature'] = 0
             judge_kwargs['timeout'] = 60
