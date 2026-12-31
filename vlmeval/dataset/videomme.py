@@ -242,7 +242,8 @@ Respond with only the letter (A, B, C, or D) of the correct option.
     # It returns a dictionary
     @classmethod
     def evaluate(self, eval_file, **judge_kwargs):
-        from .utils.videomme import extract_characters_regex, extract_option, get_dimension_rating
+        from .utils.videomme import (FAIL_MSG, extract_characters_regex, extract_option,
+                                     get_dimension_rating)
 
         assert get_file_extension(eval_file) in ['xlsx', 'json', 'tsv'], 'data file should be an supported format (xlsx/json/tsv) file'  # noqa: E501
 
@@ -273,6 +274,11 @@ Respond with only the letter (A, B, C, or D) of the correct option.
         for idx in data['index']:
             ans = data.loc[data['index'] == idx, 'answer'].values[0]
             pred = str(data.loc[data['index'] == idx, 'prediction'].values[0])
+
+            if pred.lstrip().startswith(FAIL_MSG):
+                data.loc[data['index'] == idx, 'judge_pred'] = ''
+                data.loc[data['index'] == idx, 'score'] = 0
+                continue
 
             if extract_characters_regex(pred) == '':
                 extract_pred = res.get(idx)
