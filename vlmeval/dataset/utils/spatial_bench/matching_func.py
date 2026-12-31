@@ -170,6 +170,7 @@ def can_match_option(
         rf'答案|最终答案|结论|所以|因此|我选(?:择)?|选择|选)'
         rf'\s*[:：>＝=]?\s*'         # optional separator (:, ：, >, ＝, =)
         rf'[\(\[\{{（【]?\s*'        # optional left bracket
+        rf'(?!(?-i:a)\s+[a-z])'     # lowercase "a" + word is the article (as in #1811)
         rf'([{letters}])'           # option letter from `letters`
         rf'\s*[\)\]\}}）】]?'        # optional right bracket
         rf'(?:\b|[.)、。])'          # followed by boundary / end punctuation
