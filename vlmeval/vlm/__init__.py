@@ -67,6 +67,7 @@ from .parrot import Parrot
 from .phi3_vision import Phi3_5Vision, Phi3Vision
 from .phi4_multimodal import Phi4Multimodal
 from .pixtral import Pixtral
+from .pocket_vl import PocketVL
 from .points import POINTS, POINTSV15
 from .qh_360vl import QH_360VL
 from .qianfan_vl import Qianfan_VL
