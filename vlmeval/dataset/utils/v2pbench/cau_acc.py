@@ -42,7 +42,15 @@ def extract_characters_regex(s):
 
 
 def xlsx2json(xlsx_file, json_file):
-    df = pd.read_excel(xlsx_file)
+    lower = str(xlsx_file).lower()
+    if lower.endswith('.tsv'):
+        df = pd.read_csv(xlsx_file, sep='\t')
+    elif lower.endswith('.csv'):
+        df = pd.read_csv(xlsx_file)
+    elif lower.endswith('.json'):
+        df = pd.read_json(xlsx_file)
+    else:
+        df = pd.read_excel(xlsx_file)
     df.to_json(json_file, orient='records')
 
 
@@ -53,8 +61,18 @@ def calu_acc_main(file_path, txt_file=None):
 
     durations = [0, 240, 1800, 7200]
     dim_mapping = {
-        1: "OA", 2: "HA", 3: "OD", 4: "FM", 5: "CR", 6: "PU", 7: "CI",
-        9: "FT", 10: "RT", 12: "AS", 13: "SR", 14: "GC"
+        1: "OA",
+        2: "HA",
+        3: "OD",
+        4: "FM",
+        5: "CR",
+        6: "PU",
+        7: "CI",
+        9: "FT",
+        10: "RT",
+        12: "AS",
+        13: "SR",
+        14: "GC"
     }
 
     dim_nums = 16
@@ -111,9 +129,10 @@ def calu_acc_main(file_path, txt_file=None):
     log("-" * 58)
     cor_data = sum(dim_list_cor)
     all_data = sum(dim_list_sum)
+    accuracy = cor_data / all_data if all_data > 0 else 0.0
     log(f"Total Correct: {cor_data}")
     log(f"Total Success: {all_data}")
-    log(f"Accuracy:      {cor_data / all_data:.3f}")
+    log(f"Accuracy:      {accuracy:.3f}")
 
     if f:
         f.close()
