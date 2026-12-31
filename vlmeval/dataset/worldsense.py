@@ -228,7 +228,7 @@ Respond with only the letter (A, B, C, or D) of the correct option.
 
         flag = np.all([osp.exists(p) for p in frame_paths])
 
-        if not flag:
+        if not flag and not video_llm:
             lock_path = osp.splitext(vid_path)[0] + '.lock'
             with portalocker.Lock(lock_path, 'w', timeout=30):
                 if not np.all([osp.exists(p) for p in frame_paths]):

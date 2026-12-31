@@ -174,12 +174,11 @@ Respond with only the letter (A, B, C, or D) of the correct option.
             assert line < len(self)
             line = self.data.iloc[line]
 
-        frames, indices, video_info = self.save_video_frames(line['video'], video_llm)
-
         message = [dict(type='text', value=self.SYS)]
         if video_llm:
             message.append(dict(type='video', value=osp.join(self.data_root, 'video', line['video'] + '.mp4')))
         else:
+            frames, _, _ = self.save_video_frames(line['video'], video_llm)
             for im in frames:
                 message.append(dict(type='image', value=im))
 
