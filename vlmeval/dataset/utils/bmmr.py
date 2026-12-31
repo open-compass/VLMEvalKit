@@ -141,30 +141,17 @@ def open_end_verify(ref, cand):
 
 
 def multichoice_verify(ref, cand):
-    correct_cnt = 0
-    correct_ness = []
     gt_ans = ref
     if len(gt_ans) == 0:
-        # correct_ness = [False] * len(data['model_answer_answer']) # data['model_answer_answer'] is the rollout answers
         return {'acc': 0}
 
     ans = extract_uppercase(extract_boxed_content(cand.split('Answer###')[-1])[0])
-    choice_correct_cnt = 0
     if len(gt_ans) == 1 and gt_ans[0].startswith('[') and gt_ans[0].endswith(']'):
         gt_ans = gt_ans[0]
         gt_ans = gt_ans.replace("'", "\"")
         gt_ans = json.loads(gt_ans)
-    if len(ans) == len(gt_ans):
-        for c in ans:
-            if c in gt_ans:
-                choice_correct_cnt += 1
-        correct_cnt += choice_correct_cnt / len(gt_ans)
-    if choice_correct_cnt / len(gt_ans) == 1:
-        correct_ness.append(True)
-    else:
-        correct_ness.append(False)
 
-    return {'acc': correct_ness[0]}
+    return {'acc': bool(gt_ans) and sorted(ans) == sorted(gt_ans)}
 
 
 def get_acc_for_reference_based_metrics(
