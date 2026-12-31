@@ -68,6 +68,18 @@ def test_opposite_pairs_sets_and_macro_average(dataset, tmp_path, monkeypatch, e
     assert details['hit'].sum() == 6
 
 
+def test_copied_option_must_match_displayed_caption(dataset):
+    row = dataset.data.iloc[0].to_dict()
+    letter = row['answer']
+    other = next(key for key in 'ABCD' if key != letter)
+    caption = row[letter]
+    for text in [f'{letter}. {caption}', f'Answer: {letter}. {caption.lower()}.']:
+        assert WhatsUp._choice(dict(row, prediction=text)) == letter
+    assert WhatsUp._choice(dict(row, prediction=f'{other}. {row[other]}')) == other
+    for text in [f'{letter}. {row[other]}', f'{other}. {caption}', f'{letter}. {caption[:-3]}']:
+        assert WhatsUp._choice(dict(row, prediction=text)) is None
+
+
 def test_fixed_letter_baseline(dataset, tmp_path):
     path = str(tmp_path / 'eval.tsv')
     dataset.data[['index']].assign(prediction='A').to_csv(path, sep='\t', index=False)
