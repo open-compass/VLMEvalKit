@@ -11,6 +11,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+# Keep pandas and its native dependencies outside the temporary sys.modules patch.
+import pandas as pd
+
 
 def _dump(obj, path):
     with open(path, 'wb') as f:
@@ -66,6 +69,15 @@ def _load_inference_api():
         return module
 
 
+# Spawn needs importable targets. Load the isolated API inside each child.
+def _run_prompt(*args):
+    _load_inference_api()._prompt_subprocess_target(*args)
+
+
+def _run_eval(*args):
+    _load_inference_api()._eval_process_entry(*args)
+
+
 def _exit_abruptly():
     os._exit(1)
 
@@ -99,9 +111,9 @@ class TestInferenceApiProcessHelpers(unittest.TestCase):
         for force in (True, False, None):
             with self.subTest(force=force), tempfile.TemporaryDirectory() as tmpdir:
                 dataset = mock.MagicMock(spec=['data', '__len__', '__getitem__', 'build_prompt'])
-                dataset.data = [{'index': 42}]
+                dataset.data = pd.DataFrame({'index': [42]})
                 dataset.__len__.return_value = 1
-                dataset.__getitem__.return_value = dataset.data[0]
+                dataset.__getitem__.return_value = dataset.data.iloc[0].to_dict()
                 dataset.build_prompt.return_value = 'dataset prompt'
                 if force is not None:
                     dataset.force_use_dataset_prompt = force
@@ -135,7 +147,7 @@ class TestInferenceApiProcessHelpers(unittest.TestCase):
         for run_eval in (True, False):
             with self.subTest(run_eval=run_eval), tempfile.TemporaryDirectory() as tmpdir:
                 dataset = mock.MagicMock()
-                dataset.data = api.pd.DataFrame({'index': [10, 20]})
+                dataset.data = pd.DataFrame({'index': [10, 20]})
                 dataset.__len__.return_value = 2
                 dataset.__getitem__.side_effect = [{'index': 10}, {'index': 20}]
                 dataset.build_prompt.side_effect = lambda item: str(item['index'])
@@ -202,7 +214,7 @@ class TestInferenceApiProcessHelpers(unittest.TestCase):
         inference_api = _load_inference_api()
         parent_conn, child_conn = mp.Pipe(duplex=True)
         process = mp.Process(
-            target=inference_api._prompt_subprocess_target,
+            target=_run_prompt,
             args=(FakePromptDataset(), True, child_conn, parent_conn),
         )
         process.start()
@@ -239,7 +251,7 @@ class TestInferenceApiProcessHelpers(unittest.TestCase):
             log_file = tmpdir / 'eval.log'
             parent_conn, child_conn = mp.Pipe(duplex=False)
             process = mp.Process(
-                target=inference_api._eval_process_entry,
+                target=_run_eval,
                 args=(
                     FakeEvalDataset(),
                     'pred.pkl',
@@ -295,8 +307,11 @@ class TestInferenceApiProcessHelpers(unittest.TestCase):
             try:
                 log_file = str(Path(tmpdir) / 'eval.log')
                 logging.disable(logging.CRITICAL)
-                asyncio.run(pipeline._run_eval_in_subprocess('CrashEval', log_file))
+                with mock.patch.object(inference_api, '_eval_process_entry', _run_eval), \
+                        mock.patch.object(pipeline, '_upsert_dataset_status') as update:
+                    asyncio.run(pipeline._run_eval_in_subprocess('CrashEval', log_file))
 
+                self.assertIn('exited unexpectedly', update.call_args.kwargs['error_message'])
                 self.assertEqual(cfg.eval_status, inference_api.EvalStatus.Error)
                 self.assertEqual(pipeline.eval_processes, {})
             finally:
