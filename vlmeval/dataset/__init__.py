@@ -47,6 +47,7 @@ from .flames import FlamesDataset
 from .foxbench import FoxBench
 from .gdp_pdf import GDPPDF, GDPPDFForAC
 from .gdp_pdf_aa import GDPPDFAA
+from .geobench_vlm import GEOBenchVLM
 from .gobench import GOBenchDataset
 from .groundingme import GroundingME
 from .gsm8k_v import GSM8KVDataset
@@ -365,7 +366,7 @@ IMAGE_DATASET = [
     WildprobeDataset,
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
-    VIALS, OCRMetaReasoning,
+    VIALS, OCRMetaReasoning, GEOBenchVLM,
 ]
 
 # add by EASI team
