@@ -446,7 +446,8 @@ class ImageMCQDataset(ImageBaseDataset):
                     split_name = 'Overall'
 
                 tot['Overall'] += 1
-                tot[split_name] += 1
+                if split_name != 'Overall':
+                    tot[split_name] += 1
 
                 if 'category' in item and not pd.isna(item['category']):
                     category = item['category']
@@ -454,7 +455,8 @@ class ImageMCQDataset(ImageBaseDataset):
 
                 if item['verifier_match'] == 1:
                     hit['Overall'] += 1
-                    hit[split_name] += 1
+                    if split_name != 'Overall':
+                        hit[split_name] += 1
 
                     if 'category' in item and not pd.isna(item['category']):
                         hit[category] += 1
