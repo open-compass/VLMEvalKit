@@ -33,6 +33,8 @@ def can_infer_last_option(answer, choices):
         label,
         r'(?:the\s+)?(?:(?:final|correct|best)\s+)?(?:answer|option|choice)'
         r'\s*(?:is\s+|[:：=]\s*)' + label,
+        # Chinese final lines: '答案：B', '最终答案是：B。', '正确选项为(C)'.
+        r'(?:(?:最终|正确)?答案|(?:正确)?选项)\s*(?:(?:是|为)\s*[:：]?|[:：=])\s*' + label,
         r'.*(?:→|⇒|->)\s*(?:option|choice)\s+' + label,
     ]
     for pattern in patterns:
