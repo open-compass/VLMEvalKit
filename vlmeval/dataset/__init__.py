@@ -78,6 +78,7 @@ from .image_vqa import (BMMR, CRPE, LENS, MMNIAH, AyaVisionBench, CoreCognition,
                         VizWiz, VLMsAreBiased, VTCBench, WildDocBenchmark, ZEROBench)
 from .image_yorn import ImageYORNDataset
 from .imgmt import ImgMT
+from .kaleidoscope import Kaleidoscope
 from .longdocurl import LongDocURL
 from .longvideobench import LongVideoBench
 from .m3oralbench import M3oralBenchDataset
@@ -365,7 +366,7 @@ IMAGE_DATASET = [
     WildprobeDataset,
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
-    VIALS, OCRMetaReasoning,
+    VIALS, OCRMetaReasoning, Kaleidoscope,
 ]
 
 # add by EASI team
