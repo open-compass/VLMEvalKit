@@ -14,7 +14,7 @@ Ensure that all details mentioned about the object are accurate. Provide at most
 
 
 def parse_bbox(text):
-    """Extract bounding box from model response."""
+    """Return a box, or None when the model response cannot be parsed."""
     try:
         match = re.search(r'\{.*"bbox_2d".*\}', text, re.DOTALL)
         if match:
@@ -33,7 +33,7 @@ def parse_bbox(text):
     if matches:
         return [float(coord) for coord in matches[-1]]
 
-    return [0, 0, 0, 0]
+    return None
 
 
 def compute_iou(box1, box2):
@@ -137,15 +137,12 @@ class GroundingME(ImageBaseDataset):
             if subtask_l1 == 'Rejection':
                 gt_bbox = [0, 0, 0, 0]
 
-            # Try different coordinate formats and pick the best one
-            pred_candidates = [
-                pred_bbox,
-                normalize_bbox(pred_bbox, width, height),
-            ]
-
-            ious = [compute_iou(gt_bbox, pred) for pred in pred_candidates]
-            best_idx = ious.index(max(ious))
-            best_iou = ious[best_idx]
+            best_iou = 0.0
+            if pred_bbox is not None:
+                best_iou = max(
+                    compute_iou(gt_bbox, pred_bbox),
+                    compute_iou(gt_bbox, normalize_bbox(pred_bbox, width, height)),
+                )
 
             # Compute metrics
             acc_50 = float(best_iou >= 0.5)
