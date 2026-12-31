@@ -19,7 +19,7 @@ Each prediction ID is derived from the subset, image filename and ordered choice
 
 ## Read the scores
 
-The scorer accepts one letter (e.g. `B` or `(B)`) or the exact caption, ignoring case. Missing and ambiguous responses count as misses. For a partial run, keep all four views of each selected object pair.
+The scorer accepts one letter (e.g. `B` or `(B)`) or the exact caption, ignoring case. If a response copies a full option such as `B. A mug behind a cup`, the letter must match the displayed caption. Missing, incomplete and contradictory responses count as misses. For a partial run, keep all four views of each selected object pair.
 
 | Subset | Images | Object pairs | Opposite relations |
 | --- | ---: | ---: | --- |
