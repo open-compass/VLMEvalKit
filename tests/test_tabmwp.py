@@ -102,6 +102,12 @@ def test_currency_in_math_delimiters():
     ('B', True),
     ('(b)', True),
     ('PAT', True),
+    ('The answer is (B) Pat.', True),
+    ('(b) PAT', True),
+    ('(B) Ada', False),
+    ('(A) Pat', False),
+    ('(Z) Pat', False),
+    ('(B) Pat or Jo', False),
     ('A or B', False),
     ('Z', False),
     (None, False),
@@ -110,6 +116,11 @@ def test_choice_answers(dataset, prediction, expected):
     row = dataset[1]
     row['prediction'] = prediction
     assert TabMWP._correct(row) is expected
+
+
+def test_choice_text_preserves_time_punctuation():
+    row = dict(choices=['7:25 P.M.', '4:35 P.M.'], answer='7:25 P.M.')
+    assert TabMWP._correct(dict(row, prediction='(A) 7:25 P.M.'))
 
 
 def test_reject_duplicate_predictions(dataset, tmp_path):
