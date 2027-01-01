@@ -15,7 +15,7 @@ from PIL import Image
 
 @pytest.fixture()
 def slake_env(monkeypatch, tmp_path):
-    """Load real vlmeval.smp, ImageBaseDataset, RepeatedDataset, and SLAKE without heavy VLM deps."""
+    """Load real vlmeval.smp, ImageBaseDataset, YOrN_Extraction, RepeatedDataset, and SLAKE."""
     repo = Path(__file__).resolve().parents[1]
     lmu_dir = tmp_path / 'LMUData'
     lmu_dir.mkdir()
@@ -35,12 +35,13 @@ def slake_env(monkeypatch, tmp_path):
 
     import vlmeval.smp as smp
     from vlmeval.dataset.utils.repeat import RepeatedDataset
+    from vlmeval.dataset.utils.yorn import YOrN_Extraction
 
     spec = importlib.util.spec_from_file_location('vlmeval.dataset.slake', repo / 'vlmeval' / 'dataset' / 'slake.py')
     slake_mod = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, 'vlmeval.dataset.slake', slake_mod)
     spec.loader.exec_module(slake_mod)
-    return slake_mod, smp, RepeatedDataset, tmp_path
+    return slake_mod, smp, RepeatedDataset, YOrN_Extraction, tmp_path
 
 
 def _make_jpeg_bytes(color):
@@ -123,7 +124,7 @@ def _make_sample_release(tmp_path):
 
 
 def test_registration_and_metadata(slake_env):
-    slake_mod, _, _, _ = slake_env
+    slake_mod, _, _, _, _ = slake_env
     cls = slake_mod.SLAKE
     assert cls.TYPE == 'VQA'
     assert cls.MODALITY == 'IMAGE'
@@ -141,6 +142,7 @@ def test_registration_and_metadata(slake_env):
     [
         (' Yes. ', '', 'yes'),
         ('是的。', '', 'yes'),
+        ('不', '', 'no'),
         ('不包含', '', 'no'),
         ('不可以', '', 'no'),
         ('存在', '', 'yes'),
@@ -159,6 +161,7 @@ def test_registration_and_metadata(slake_env):
         (2.0, '', '2'),
         ('正常', '肺是异常的吗?', 'no'),
         ('异常', '肺是异常的吗?', 'yes'),
+        ('都是', '肺或者心脏哪个是异常的?', '都是'),
         ('The Left Kidney.', '', 'left kidney'),
         ('Left Lung, Right', '', 'left lung right'),
         ('CT (computed tomography)', '', 'ct'),
@@ -176,51 +179,130 @@ def test_registration_and_metadata(slake_env):
     ],
 )
 def test_normalize_answer(slake_env, text, question, expected):
-    slake_mod, _, _, _ = slake_env
+    slake_mod, _, _, _, _ = slake_env
     assert slake_mod.normalize_answer(text, question) == expected
 
 
 @pytest.mark.parametrize(
     'question, answer, prediction, expected_hit',
     [
+        # Plain English yes/no replies
+        ('Does the picture contain liver?', 'Yes', 'Yes it does.', 1.0),
+        ('Is the lung abnormal?', 'Yes', 'Yes the lung is abnormal', 1.0),
+        ('Does the picture contain liver?', 'Yes', 'The answer is yes because the liver is visible.', 1.0),
+        ('Does the picture contain liver?', 'Yes', 'It is yes', 1.0),
+        ('Does the picture contain tumor?', 'No', 'No it does not', 1.0),
+        ('Does the picture contain tumor?', 'No', 'No there is no tumor', 1.0),
+        ('Does the picture contain tumor?', 'No', 'There is no tumor in the image.', 1.0),
         ('Does the picture contain liver?', 'Yes', 'Yes, the liver is visible.', 1.0),
-        ('Does the picture contain liver?', 'Yes', '**Yes**, there is no tumor.', 1.0),
-        ('Does the picture contain liver?', 'Yes', 'Final Answer: **Yes**.', 1.0),
         ('Does the picture contain liver?', 'No', 'No. The scan shows only lung.', 1.0),
-        ('Does the picture contain liver?', 'No', 'No one can tell from this scan.', 0.0),
-        ('Does the picture contain liver?', 'Yes', 'Yes? Maybe not.', 0.0),
-        ('Does the picture contain liver?', 'Yes', 'not sure, yes', 0.0),
+        ('Does the picture contain liver?', 'Yes', 'Final Answer: Yes.', 1.0),
+        # Toolkit YOrN_Extraction semantics: both words or neither -> 0; "No one can tell" -> no
+        ('Does the picture contain liver?', 'No', 'No one can tell from this scan.', 1.0),
+        ('Does the picture contain liver?', 'Yes', 'No one can tell from this scan.', 0.0),
         ('Does the picture contain liver?', 'Yes', 'Yes and no', 0.0),
         ('Does the picture contain liver?', 'Yes', 'Yes/No', 0.0),
-        ('Does the picture contain liver?', 'No', 'No. 2 is the lung', 0.0),
-        ('Does the picture contain liver?', 'No', 'The answer is No. 2.', 0.0),
         ('Does the picture contain liver?', 'Yes', '(Yes) (No)', 0.0),
-        ('Does the picture contain liver?', 'No', r'\boxed{Yes}? Actually, the answer is No.', 1.0),
-        ('Does the picture contain liver?', 'Yes', 'I am not sure the answer is yes.', 0.0),
+        ('Does the picture contain liver?', 'Yes', 'Yes, there is no tumor.', 0.0),
+        ('Does the picture contain liver?', 'No', 'I cannot tell.', 0.0),
+        ('Does the picture contain liver?', 'Yes', '', 0.0),
+        ('Does the picture contain liver?', 'No', None, 0.0),
+        ('Does the picture contain liver?', 'No', float('nan'), 0.0),
+        # Thinking and boxed wrappers stripped before YOrN_Extraction
+        ('Does the picture contain liver?', 'Yes', '<think>Maybe no.</think>\nYes it does.', 1.0),
+        ('Does the picture contain liver?', 'Yes', '<think>Yes</think>   ', 0.0),
+        ('Does the picture contain liver?', 'Yes', r'Not sure, maybe no. \boxed{\text{Yes}}', 1.0),
+        ('Does the picture contain liver?', 'No', r'The answer is \boxed{No}.', 1.0),
+        # Non-yes/no closed questions
         ('Which organ is abnormal, heart or lung?', 'Lung', 'The lung', 1.0),
         ('Which organ is abnormal, heart or lung?', 'Lung', 'Heart', 0.0),
+        ('肺或者心脏哪个是异常的?', '都是', '都是', 1.0),
+        # Chinese yes/no plain replies and question-polarity handling (正常 / 异常 / 健康)
+        ('图中有肝脏吗?', '有', '有肝脏', 1.0),
+        ('这是CT图像吗?', '不是', '不', 1.0),
+        ('这是CT图像吗?', '不是', '不是，这是MRI图像。', 1.0),
+        ('这是CT图像吗?', '不是', '这是MRI图像。', 0.0),
+        ('在这张图片中,右下肺可以观察到肺不张吗?', '可以', '是的，右下肺可以观察到肺不张。', 1.0),
         ('肺是异常的吗?', '是的', '异常，可见结节。', 1.0),
         ('肺是异常的吗?', '是的', '正常', 0.0),
+        ('肺是异常的吗?', '不是', '肺是正常的。', 1.0),
         ('脾脏是否存在异常?', '否', '正常，未见明显异常。', 1.0),
         ('脾脏是否存在异常?', '否', '没有异常。', 1.0),
         ('这张图片看起来正常吗?', '是的', '未见异常。', 1.0),
+        ('这张图片看起来正常吗?', '不是', '图片有异常。', 1.0),
         ('脾脏是否存在异常?', '否', '异常', 0.0),
         ('这张图片看起来正常吗?', '不正常', '不是', 1.0),
         ('肝脏是不健康的吗?', '不是', '健康', 1.0),
         ('肝脏是健康的吗?', '不是', '不健康。', 1.0),
         ('图中病人是否有肝癌?', '没有', '未见异常。', 1.0),
-        ('肺或者心脏哪个是异常的?', '都是', '都是', 1.0),
         ('图片中包含肝脏吗?', '不包含', '不包含肝脏。', 1.0),
-        ('图片中包含肝脏吗?', '包含', '是否包含肝脏不确定', 0.0),
         ('图中存在异常吗?', '存在', '是的', 1.0),
         ('肝脏是健康的吗?', '健康', '是的', 1.0),
+        ('图中有肝脏吗?', '有', '<think>没有肝脏</think>\n有肝脏', 1.0),
+        ('这是CT图像吗?', '不是', r'推理过程略。\boxed{不}', 1.0),
+        # Chinese ambiguous or no-polarity replies -> 0
+        ('图片中包含肝脏吗?', '包含', '是否包含肝脏不确定', 0.0),
+        ('这是CT图像吗?', '不是', '是不是CT不确定', 0.0),
+        ('这张图片看起来正常吗?', '是的', '正常或不正常', 0.0),
+        ('肺是异常的吗?', '是的', '正常或异常', 0.0),
+        ('图中有肝脏吗?', '有', '不，图中有肝脏。', 0.0),
+        ('图中有肝脏吗?', '没有', '不确定', 0.0),
+        ('图中有肝脏吗?', '没有', '无法判断', 0.0),
     ],
 )
 def test_score_closed(slake_env, question, answer, prediction, expected_hit):
-    slake_mod, _, _, _ = slake_env
+    slake_mod, _, _, _, _ = slake_env
     hit, recall, _, _ = slake_mod.score_sample(prediction, answer, 'CLOSED', question)
     assert hit == expected_hit
     assert recall == expected_hit
+
+
+@pytest.mark.parametrize(
+    'reply',
+    [
+        'Yes',
+        'No',
+        'yes.',
+        'NO!',
+        '(Yes)',
+        'Yes it does.',
+        'Yes the lung is abnormal',
+        'The answer is yes because the liver is visible.',
+        'It is yes',
+        'No it does not',
+        'No there is no tumor',
+        'There is no tumor in the image.',
+        'No one can tell from this scan.',
+        'Yes, the liver is visible.',
+        'No. The scan shows only lung.',
+        'Final Answer: Yes.',
+        'Yes? Maybe not.',
+        'No. 2 is the lung',
+        'Yes and no',
+        'Yes/No',
+        '(Yes) (No)',
+        'Yes, there is no tumor.',
+        'I cannot tell.',
+        'The scan shows a lung.',
+        'I know the organ is liver.',
+        'The eyes look clear.',
+        '**Yes**',
+        '',
+        '   ',
+    ],
+)
+def test_english_closed_matches_yorn_extraction(slake_env, reply):
+    slake_mod, _, _, YOrN_Extraction, _ = slake_env
+    toolkit_res = YOrN_Extraction(reply)
+    expected = '' if toolkit_res == 'Unknown' else toolkit_res.lower()
+    assert slake_mod.extract_yes_no(reply) == expected
+    for gold in ('Yes', 'No'):
+        hit, recall, pred_norm, gt_norm = slake_mod.score_sample(reply, gold, 'CLOSED',
+                                                                 'Does the picture contain liver?')
+        assert gt_norm == gold.lower()
+        assert pred_norm == expected
+        assert hit == float(expected == gold.lower())
+        assert recall == hit
 
 
 @pytest.mark.parametrize(
@@ -239,14 +321,14 @@ def test_score_closed(slake_env, question, answer, prediction, expected_hit):
     ],
 )
 def test_score_open(slake_env, answer, prediction, expected_hit, expected_recall):
-    slake_mod, _, _, _ = slake_env
+    slake_mod, _, _, _, _ = slake_env
     hit, recall, _, _ = slake_mod.score_sample(prediction, answer, 'OPEN', '')
     assert hit == expected_hit
     assert recall == pytest.approx(expected_recall)
 
 
 def test_load_prompt_stub_model_and_evaluate(slake_env, monkeypatch):
-    slake_mod, smp, RepeatedDataset, tmp_path = slake_env
+    slake_mod, smp, RepeatedDataset, _, tmp_path = slake_env
     files = _make_sample_release(tmp_path)
     downloads = []
 
@@ -346,7 +428,7 @@ def test_load_prompt_stub_model_and_evaluate(slake_env, monkeypatch):
 
 
 def test_prepare_images_rejects_path_traversal(slake_env):
-    slake_mod, _, _, tmp_path = slake_env
+    slake_mod, _, _, _, tmp_path = slake_env
     ds = slake_mod.SLAKE.__new__(slake_mod.SLAKE)
     ds.img_root = str(tmp_path / 'images')
     with pytest.raises(ValueError, match='escapes cache directory'):
