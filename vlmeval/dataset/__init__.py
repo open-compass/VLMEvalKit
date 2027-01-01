@@ -166,6 +166,7 @@ from .starebench import StareBench
 from .stibench import STIBench
 from .superchem import SUPERChemDataset
 from .tamperbench import MVTamperBench
+from .tat_dqa import TATDQA
 from .tempcompass import TempCompass, TempCompass_Captioning, TempCompass_MCQ, TempCompass_YorN
 from .text_mcq import CustomTextMCQDataset, MedXpertQAText, TextMCQDataset
 from .timelens_bench import TimeLensBench
@@ -365,7 +366,7 @@ IMAGE_DATASET = [
     WildprobeDataset,
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
-    VIALS, OCRMetaReasoning,
+    VIALS, OCRMetaReasoning, TATDQA,
 ]
 
 # add by EASI team
