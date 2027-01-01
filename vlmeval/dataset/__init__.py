@@ -154,6 +154,7 @@ from .sitebench import SiteBenchImage, SiteBenchVideo
 from .siuo import SIUODataset
 from .siuo_gen import SIUOGenDataset
 from .siuo_mcq import SIUOMCQDataset
+from .slake import SLAKE
 from .slidevqa import SlideVQA
 from .sparbench import SparBench
 from .spatial457 import Spatial457
@@ -366,6 +367,7 @@ IMAGE_DATASET = [
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
     VIALS, OCRMetaReasoning,
+    SLAKE,
 ]
 
 # add by EASI team
