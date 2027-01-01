@@ -112,13 +112,13 @@ def normalize_answer(answer, question='', yes_no=True):
 def extract_yes_no(prediction, question=''):
     """Extract ``'yes'`` or ``'no'`` from a closed yes/no reply, or ``''`` if ambiguous.
 
-    Strips ``<think>...</think>`` and ``\\boxed{...}`` first, then delegates English
-    replies to :func:`YOrN_Extraction` (one of ``yes``/``no`` present as a word, and
-    not the other). A reply with both words or neither returns ``'Unknown'`` and maps
-    to ``''`` (scored 0). Phrases like ``No one can tell`` contain only ``no`` and
-    resolve to ``'no'``, matching ``ImageYORNDataset`` across the rest of the toolkit.
-    Chinese replies use the same single-polarity rule over Chinese yes/no cues, with
-    ``正常``/``异常``/``健康`` polarity decided from ``question``.
+    Strips ``<think>...</think>``, ``\\boxed{...}``, and ``*`` markdown emphasis first,
+    then delegates English replies to :func:`YOrN_Extraction` (one of ``yes``/``no``
+    present as a word, and not the other). A reply with both words or neither returns
+    ``'Unknown'`` and maps to ``''`` (scored 0). Phrases like ``No one can tell``
+    contain only ``no`` and resolve to ``'no'``, matching ``ImageYORNDataset`` across
+    the rest of the toolkit. Chinese replies use the same single-polarity rule over
+    Chinese yes/no cues, with ``正常``/``异常``/``健康`` polarity decided from ``question``.
     """
     if prediction is None or pd.isna(prediction):
         return ''
@@ -126,7 +126,9 @@ def extract_yes_no(prediction, question=''):
     if not text:
         return ''
 
-    yn = YOrN_Extraction(text)
+    # process_punctuation's punctuation list ("; / [ ] \" { } ( ) = + \\ _ - > < @ ` , ? !")
+    # omits "*", so strip "*" emphasis markers before delegating to YOrN_Extraction.
+    yn = YOrN_Extraction(text.replace('*', ''))
     if yn != 'Unknown':
         return yn.lower()
 
