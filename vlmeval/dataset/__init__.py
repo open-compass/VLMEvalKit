@@ -83,6 +83,7 @@ from .longvideobench import LongVideoBench
 from .m3oralbench import M3oralBenchDataset
 from .m4bench import M4Bench
 from .macbench import MaCBench
+from .mantis_eval import MantisEval
 from .matbench import MATBench
 from .medq_deg_bench import MedQDEGBenchDataset
 from .medqbench_caption import MedqbenchCaptionDataset
@@ -332,7 +333,7 @@ IMAGE_DATASET = [
     MathVision, LENS, MMMUDataset, OCRBench, MathVista, LLaVABench, LLaVABench_KO, VGRPBench, MMVet,  # noqa: E501
     MMVetV2,
     MTVQADataset, TableVQABench, MMLongBench, MemLens, MMLongBenchDoc, VCRDataset, MMDUDataset,
-    DUDE, DocScope, DominoBench, DisasterVQA, MMAD, TSRBench,
+    DUDE, DocScope, DominoBench, DisasterVQA, MMAD, TSRBench, MantisEval,
     LongDocURL, GDPPDF,
     GDPPDFAA, GDPPDFForAC,
     SlideVQA, MUIRDataset, CCOCRDataset, GMAIMMBenchDataset, MMERealWorld,
