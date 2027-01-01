@@ -82,6 +82,7 @@ from .longdocurl import LongDocURL
 from .longvideobench import LongVideoBench
 from .m3oralbench import M3oralBenchDataset
 from .m4bench import M4Bench
+from .m4u import M4U
 from .macbench import MaCBench
 from .matbench import MATBench
 from .medq_deg_bench import MedQDEGBenchDataset
@@ -366,6 +367,7 @@ IMAGE_DATASET = [
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
     VIALS, OCRMetaReasoning,
+    M4U,
 ]
 
 # add by EASI team
