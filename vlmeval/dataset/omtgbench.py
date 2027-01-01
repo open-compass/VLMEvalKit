@@ -7,7 +7,7 @@ import numpy as np
 from huggingface_hub import snapshot_download
 from scipy.optimize import linear_sum_assignment
 
-from ..smp import LMUDataRoot, dump, get_cache_path, load
+from ..smp import LMUDataRoot, dump, get_cache_path, get_intermediate_file_path, load
 from .video_base import VideoBaseDataset
 
 
@@ -102,13 +102,13 @@ def calculate_iou(seg1, seg2):
 
 
 def merge_segments(segments):
-    """Merge overlapping periods"""
+    """Merge touching or overlapping periods without changing the segments used for matching."""
     if not segments:
         return []
     sorted_segs = sorted(segments, key=lambda x: x[0])
-    merged = [sorted_segs[0]]
-    for s, e in sorted_segs[1:]:
-        if s <= merged[-1][1]:  # 合并相邻或重叠
+    merged = []
+    for s, e in sorted_segs:
+        if merged and s <= merged[-1][1]:  # 合并相邻或重叠
             merged[-1][1] = max(merged[-1][1], e)
         else:
             merged.append([s, e])
@@ -272,6 +272,6 @@ class OMTGBench(VideoBaseDataset):
             results[k] = np.mean(v) * 100  # to percentage
         print(f"Evaluation Results for {self.dataset_name}:")
         print(results)
-        score_file = eval_file.replace(".xlsx", "_score.json")
+        score_file = get_intermediate_file_path(eval_file, "_score", "json")
         dump(results, score_file)
         return results

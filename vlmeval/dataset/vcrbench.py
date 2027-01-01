@@ -248,8 +248,8 @@ Please analyze these images and provide the answer to the question about the vid
                 pre_map[idx] if idx in pre_map else -1 for idx in data['index']
             ]
             valid_indices = []
-            data['Video_precision'] = data['logic_precision'] = ""
-            data['background_precision'] = data['overall_precision'] = data['efficiency'] = ""  # panda
+            data['Video_precision'] = data['logic_precision'] = None
+            data['background_precision'] = data['overall_precision'] = data['efficiency'] = None  # panda
             for index, row in data.iterrows():
                 try:
                     data.loc[index] = precision(row)
@@ -291,7 +291,7 @@ Please analyze these images and provide the answer to the question about the vid
             recall_map = load(tmp_file)
             data['recall_eval'] = [recall_map[idx] if idx in recall_map else -1 for idx in data['index']]
             valid_indices = []
-            data['Video_recall'] = data['logic_recall'] = data['background_recall'] = data['overall_recall'] = ""
+            data['Video_recall'] = data['logic_recall'] = data['background_recall'] = data['overall_recall'] = None
             for index, row in data.iterrows():
                 try:
                     data.loc[index] = recall(row)

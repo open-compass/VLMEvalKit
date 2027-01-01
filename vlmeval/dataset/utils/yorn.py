@@ -31,18 +31,25 @@ def AMBER_rating(data_file):
             stats[new_category][image_path] = []
         stats[new_category][image_path].append(score)
 
-    def acc(key):
-        res = stats[key]
+    def flatten(res):
         values = []
         for val in res.values():
             values.extend(val)
-        return np.mean(values) * 100
+        return values
+
+    def acc(key):
+        return np.mean(flatten(stats[key])) * 100
 
     scores = {}
     for k in stats:
         scores[k] = acc(k)
 
-    scores['Avg ACC'] = np.mean(list(scores.values()))
+    # The official evaluation reports the accuracy over all discriminative questions,
+    # so weight each question equally instead of each category.
+    all_values = []
+    for k in stats:
+        all_values.extend(flatten(stats[k]))
+    scores['Avg ACC'] = np.mean(all_values) * 100
     ret = d2df(scores)
     return ret
 

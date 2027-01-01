@@ -1,5 +1,6 @@
 import csv
 import datetime
+import functools
 import hashlib
 import json
 import mimetypes
@@ -25,10 +26,141 @@ NEW_EVAL_ID_PATTERN = re.compile(r'^T\d{8}-\d{6}$')
 LEGACY_EVAL_ID_PATTERN = re.compile(r'^T\d{8}_G([0-9a-fA-F]+)$')
 RUN_STATUS_NAME = 'status.json'
 INFER_FAIL_MSG = 'Failed to obtain answer'
+# Excel stores at most 32,767 characters per cell; xlsxwriter silently cuts longer strings.
+XLSX_CELL_LIMIT = 32767
+# `dump` writes the text beyond the limit to extra columns appended after the data and lists them,
+# by position, in a hidden sheet. `load` only joins the columns listed there, so files without that
+# sheet, and user columns that merely look like overflow columns, are read unchanged.
+XLSX_OVERFLOW_TAG = '__xlsx_overflow_'
+XLSX_OVERFLOW_SHEET = '__vlmeval_xlsx_overflow__'
+XLSX_OVERFLOW_FIELDS = ['overflow_column', 'overflow_name', 'base_column', 'base_name', 'chunk']
 logger = get_logger(__name__)
 
 
-def decode_img_omni(tup):
+def _may_hold_text(dtype):
+    return (
+        pd.api.types.is_object_dtype(dtype)
+        or pd.api.types.is_string_dtype(dtype)
+        or isinstance(dtype, pd.CategoricalDtype)
+    )
+
+
+def _split_xlsx_overflow(data):
+    """Move the part of each string cell beyond Excel's per-cell limit into overflow columns.
+
+    Returns the frame to write and a frame describing the overflow columns (None if there are none).
+    Columns are addressed by position, so duplicate or non-string column names are handled too.
+    """
+    long_cols = []
+    for pos in range(data.shape[1]):
+        column = data.iloc[:, pos]
+        if not _may_hold_text(column.dtype):
+            continue
+        max_len = max((len(x) for x in column if isinstance(x, str)), default=0)
+        if max_len > XLSX_CELL_LIMIT:
+            long_cols.append((pos, max_len))
+    if not long_cols:
+        return data, None
+
+    data = data.copy()
+    taken = {str(col) for col in data.columns}
+    overflow, meta = {}, []
+    for pos, max_len in long_cols:
+        base = data.columns[pos]
+        dtype = data.iloc[:, pos].dtype
+        if isinstance(dtype, pd.CategoricalDtype):
+            dtype = object
+        values = list(data.iloc[:, pos])
+        head = [x[:XLSX_CELL_LIMIT] if isinstance(x, str) else x for x in values]
+        data.isetitem(pos, pd.Series(head, index=data.index, dtype=dtype))
+        n_chunks = -(-max_len // XLSX_CELL_LIMIT)
+        for k in range(1, n_chunks):
+            name = f'{base}{XLSX_OVERFLOW_TAG}{k}'
+            while name in taken:  # never overwrite or shadow an existing column
+                name += '_'
+            taken.add(name)
+            start, end = k * XLSX_CELL_LIMIT, (k + 1) * XLSX_CELL_LIMIT
+            overflow[name] = [x[start:end] if isinstance(x, str) and len(x) > start else None for x in values]
+            meta.append([data.shape[1] + len(overflow) - 1, name, pos, str(base), k])
+        logger.warning(
+            f'Column {base!r} has cells longer than the xlsx limit of {XLSX_CELL_LIMIT} characters, '
+            f'the excess is stored in {n_chunks - 1} overflow column(s). '
+            'To open the data with other software, use scripts/convert_overflow_xlsx.py to convert this file '
+            'to TSV, CSV, or JSON.'
+        )
+    data = pd.concat([data, pd.DataFrame(overflow, index=data.index, dtype=object)], axis=1)
+    return data, pd.DataFrame(meta, columns=XLSX_OVERFLOW_FIELDS)
+
+
+def _parse_xlsx_overflow_sheet(meta, columns):
+    """Validate the hidden overflow sheet against the header of the data sheet.
+
+    Returns a list of (overflow position, base position, chunk) or None if the sheet does not match,
+    e.g. because the file was edited by hand after `dump`.
+    """
+    try:
+        rows = [
+            (
+                int(r['overflow_column']),
+                str(r['overflow_name']),
+                int(r['base_column']),
+                str(r['base_name']),
+                int(r['chunk']),
+            )
+            for _, r in meta.iterrows()
+        ]
+    except (KeyError, TypeError, ValueError):
+        return None
+    overflow_pos = {o for o, _, _, _, _ in rows}
+    n_cols = len(columns)
+    for o, name, b, base_name, _ in rows:
+        if not (0 <= o < n_cols and 0 <= b < n_cols) or b in overflow_pos:
+            return None
+        # Both the overflow column and its base column must still be where `dump` put them,
+        # e.g. reordering the base columns by hand must not append the text to another column.
+        if str(columns[o]) != name or str(columns[b]) != base_name:
+            return None
+    return [(o, b, k) for o, _, b, _, k in rows] or None
+
+
+def _join_xlsx_overflow(data, rows, raw):
+    """Inverse of `_split_xlsx_overflow`.
+
+    `rows` comes from `_parse_xlsx_overflow_sheet`; `raw` holds the base and overflow columns, sorted by
+    position and read with dtype=object, so that chunks such as '0123' are not parsed as numbers.
+    """
+    positions = sorted({o for o, _, _ in rows} | {b for _, b, _ in rows})
+    column_of = {pos: list(raw.iloc[:, i]) for i, pos in enumerate(positions)}
+    groups = {}
+    for o, b, k in rows:
+        groups.setdefault(b, []).append((k, o))
+    for b, parts in groups.items():
+        tails = [column_of[o] for _, o in sorted(parts)]
+        joined = []
+        for i, value in enumerate(column_of[b]):
+            tail = ''.join(str(t[i]) for t in tails if not pd.isna(t[i]))
+            joined.append(f'{value}{tail}' if tail else value)
+        data.isetitem(b, pd.Series(joined, index=data.index))
+    overflow_pos = {o for o, _, _ in rows}
+    return data.iloc[:, [pos for pos in range(data.shape[1]) if pos not in overflow_pos]]
+
+
+def _load_xlsx(f):
+    with pd.ExcelFile(f) as xls:
+        data = pd.read_excel(xls, keep_default_na=False, na_values=[''])
+        if XLSX_OVERFLOW_SHEET not in xls.sheet_names:
+            return data
+        meta = pd.read_excel(xls, sheet_name=XLSX_OVERFLOW_SHEET, keep_default_na=False)
+        rows = _parse_xlsx_overflow_sheet(meta, data.columns)
+        if rows is None:
+            logger.warning(f'{f}: ignoring the {XLSX_OVERFLOW_SHEET!r} sheet, it does not match the data sheet.')
+            return data
+        positions = sorted({o for o, _, _ in rows} | {b for _, b, _ in rows})
+        raw = pd.read_excel(xls, usecols=positions, dtype=object, keep_default_na=False, na_values=[''])
+    return _join_xlsx_overflow(data, rows, raw)
+
+
+def decode_img_omni(tup, convert_rgb=True):
     root, im, p = tup
     images = toliststr(im)
     paths = toliststr(p)
@@ -42,11 +174,11 @@ def decode_img_omni(tup):
         if osp.exists(p):
             continue
         if isinstance(im, str) and len(im) > 64:
-            decode_base64_to_image_file(im, p)
+            decode_base64_to_image_file(im, p, convert_rgb=convert_rgb)
     return paths
 
 
-def localize_df(data, dname, nproc=32):
+def localize_df(data, dname, nproc=32, convert_rgb=True):
     assert 'image' in data
     indices = list(data['index'])
     indices_str = [str(x) for x in indices]
@@ -61,18 +193,19 @@ def localize_df(data, dname, nproc=32):
         img_paths = list(data['image_path'])
     else:
         img_paths = []
+        ext = 'jpg' if convert_rgb else 'png'
         for i in indices_str:
             if len(image_map[i]) <= 64 and isinstance(image_map[i], str):
                 idx = image_map[i]
                 assert idx in image_map and len(image_map[idx]) > 64
-                img_paths.append(f'{idx}.jpg')
+                img_paths.append(f'{idx}.{ext}')
             else:
-                img_paths.append(f'{i}.jpg')
+                img_paths.append(f'{i}.{ext}')
 
     tups = [(root, im, p) for p, im in zip(img_paths, images)]
 
     with mp.Pool(nproc) as pool:
-        ret = pool.map(decode_img_omni, tups)
+        ret = pool.map(functools.partial(decode_img_omni, convert_rgb=convert_rgb), tups)
     data.pop('image')
     if 'image_path' not in data:
         data['image_path'] = [x[0] if len(x) == 1 else x for x in ret]
@@ -169,7 +302,11 @@ def dump(data, f, **kwargs):
             engine='xlsxwriter',
             engine_kwargs={'options': {'strings_to_formulas': False, 'strings_to_urls': False}},
         ) as writer:
+            data, overflow = _split_xlsx_overflow(data)
             data.to_excel(writer, index=False)
+            if overflow is not None:
+                overflow.to_excel(writer, sheet_name=XLSX_OVERFLOW_SHEET, index=False)
+                writer.sheets[XLSX_OVERFLOW_SHEET].hide()
 
     def dump_csv(data, f, quoting=csv.QUOTE_ALL):
         data.to_csv(f, index=False, encoding='utf-8', quoting=quoting)
@@ -266,9 +403,6 @@ def load(f, fmt=None):
         data = [json.loads(x) for x in lines]
         return data
 
-    def load_xlsx(f):
-        return pd.read_excel(f, keep_default_na=False, na_values=[''])
-
     def load_csv(f):
         return pd.read_csv(f, keep_default_na=False, na_values=[''])
 
@@ -293,7 +427,7 @@ def load(f, fmt=None):
         f = tgt
 
     handlers = dict(
-        pkl=load_pkl, json=load_json, jsonl=load_jsonl, xlsx=load_xlsx,
+        pkl=load_pkl, json=load_json, jsonl=load_jsonl, xlsx=_load_xlsx,
         csv=load_csv, tsv=load_tsv, parquet=load_parquet
     )
     if fmt is not None:
@@ -417,13 +551,27 @@ def _mime_from_pillow(path):
         return 'unknown'
 
 
-def parse_file(s):
+def parse_file(s, **kwargs):
+    """Parse media values, using local paths as the audio intermediate protocol."""
+    from .audio import (UnsupportedAudioSourceError, audio_mime_type, infer_audio_mime_type,
+                        resolve_media_source)
+
+    audio_max_file_size = kwargs.get('audio_max_file_size')
+    probe_remote_audio = kwargs.get('probe_remote_audio', False)
+
+    def resolve_audio(value):
+        path = resolve_media_source(value, max_file_size=audio_max_file_size)
+        return audio_mime_type(path, default=None), path
+
     if osp.exists(s) and s != '.':
         assert osp.isfile(s)
         suffix = osp.splitext(s)[1].lower()
         # 添加对webp的支持
         if suffix == '.webp':
             return ('image/webp', s)
+        audio_mime = infer_audio_mime_type(s)
+        if audio_mime is not None:
+            return resolve_audio(s)
         mime = mimetypes.types_map.get(suffix, 'unknown')
         if mime == 'unknown':
             mime = _mime_from_pillow(s)
@@ -440,8 +588,15 @@ def parse_file(s):
         tgt = osp.join(dname, md5(b64) + '.png')
         decode_base64_to_image_file(b64, tgt)
         return parse_file(tgt)
+    elif s.lower().startswith('data:audio/'):
+        audio_mime = infer_audio_mime_type(s)
+        if audio_mime is not None:
+            return resolve_audio(s)
+        return (None, s)
     elif validators.url(s):
         suffix = osp.splitext(urlsplit(s).path)[1].lower()
+        if infer_audio_mime_type(s) is not None:
+            return resolve_audio(s)
         mime = 'image/webp' if suffix == '.webp' else mimetypes.types_map.get(suffix)
         if mime is not None:
             dname = osp.join(LMUDataRoot(), 'files')
@@ -449,6 +604,11 @@ def parse_file(s):
             tgt = osp.join(dname, md5(s) + suffix)
             download_file(s, tgt)
             return (mime, tgt)
+        elif probe_remote_audio:
+            try:
+                return resolve_audio(s)
+            except UnsupportedAudioSourceError:
+                return 'url', s
         else:
             return ('url', s)
 
@@ -824,4 +984,29 @@ def prepare_reuse_files(
             dst_file = osp.join(work_dir, base)
             shutil.copy2(src_file, dst_file)
             logger.info(f'--reuse-aux=all, will reuse evaluation auxiliary file {src_file}')
+        _copy_eval_run_dir(src_prediction_file, result_file, work_dir, reuse_aux)
     return context
+
+
+def eval_run_dir_name(prediction_file):
+    """Name of the directory holding a repeated dataset's per-run files, given its eval file."""
+    return f'{osp.splitext(osp.basename(prediction_file))[0]}_runs'
+
+
+def _copy_eval_run_dir(src_prediction_file, dst_prediction_file, work_dir, reuse_aux):
+    """Carry a repeated dataset's per-run evaluation files over to the new run.
+
+    ``RepeatedDataset.evaluate`` writes each single run's files -- including the judge cache the
+    wrapped dataset produced -- into a directory beside the prediction file. ``fetch_aux_files``
+    only lists files in that directory's parent, so without this step ``--reuse-aux=all`` brings
+    the predictions back but not the judging, and every run of the evaluation is paid for again.
+    The files are copied rather than merged because the run directory is wholly derived from the
+    prediction file it belongs to; a cache inside it is keyed by content, so entries for samples
+    that changed are simply not hit.
+    """
+    src_dir = osp.join(osp.dirname(src_prediction_file), eval_run_dir_name(src_prediction_file))
+    if not osp.isdir(src_dir):
+        return
+    dst_dir = osp.join(work_dir, eval_run_dir_name(dst_prediction_file))
+    shutil.copytree(src_dir, dst_dir, dirs_exist_ok=True)
+    logger.info(f'--reuse-aux={reuse_aux}, will reuse repeated-run evaluation files from {src_dir}')

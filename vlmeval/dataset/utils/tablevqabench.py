@@ -7,7 +7,7 @@ import re
 import time
 import unicodedata
 from abc import ABCMeta, abstractmethod
-from math import isinf, isnan
+from math import isfinite
 
 # Vision Prompts
 VWTQ_PROMPT = (
@@ -282,8 +282,9 @@ class StringValue(Value):
 class NumberValue(Value):
     def __init__(self, amount, original_string=None):
         assert isinstance(amount, (int, float))
-        if abs(amount - round(amount)) < 1e-6:
-            self._amount = int(amount)
+        nearest = round(amount)
+        if abs(amount - nearest) < 1e-6:
+            self._amount = nearest
         else:
             self._amount = float(amount)
         if not original_string:
@@ -321,15 +322,14 @@ class NumberValue(Value):
         """Try to parse into a number.
 
         Return:
-            the number (int or float) if successful; otherwise None.
+            A finite int or float, or None if parsing fails.
         """
         try:
             return int(text)
         except ValueError:
             try:
                 amount = float(text)
-                assert not isnan(amount) and not isinf(amount)
-                return amount
+                return amount if isfinite(amount) else None
             except ValueError:
                 return None
 

@@ -24,7 +24,8 @@ def validation(graph, answer):
             independent_set = eval(answer_part)
         else:
             # Try to parse other formats (comma separated, etc.)
-            independent_set = [int(x.strip()) for x in answer_part.replace('[', '').replace(']', '').split(',')]
+            nodes = answer_part.replace('[', '').replace(']', '').split(',')
+            independent_set = [int(x.strip()) for x in nodes]
 
         if not isinstance(independent_set, list):
             return True, -1, "Answer must be a list of vertices"
@@ -40,7 +41,9 @@ def validation(graph, answer):
         return True, -1, f"Nodes not in graph: {', '.join(invalid_nodes)}"
 
     # Check for duplicate nodes
-    if len(independent_set) != len(set(independent_set)):
+    selected_nodes = set(map(str, independent_set))
+    size = len(selected_nodes)
+    if size != len(independent_set):
         return True, -1, "Duplicate nodes found in the set"
 
     # Check for independence (no two nodes are adjacent)
@@ -61,8 +64,9 @@ def validation(graph, answer):
         else:
             neighbor_nodes.update(str(n) for n in neighbors)
 
-    remaining_nodes = graph_nodes - set(map(str, independent_set)) - neighbor_nodes
+    remaining_nodes = graph_nodes - selected_nodes - neighbor_nodes
     if remaining_nodes:
-        return False, len(independent_set), f"Valid independent set (size {len(independent_set)}), but possibly not maximal - could potentially add nodes: {remaining_nodes}"  # noqa: E501
+        return False, size, (f"Valid independent set (size {size}), but possibly not maximal "
+                             f"- could potentially add nodes: {remaining_nodes}")
 
-    return False, len(independent_set), f"Valid maximal independent set (size {len(independent_set)})"
+    return False, size, f"Valid maximal independent set (size {size})"

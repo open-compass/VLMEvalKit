@@ -33,9 +33,6 @@ def validation(graph, answer):
         return True, -1, "invalid format: answer must be a list like [0, 1, 2]"
     if len(clique) == 0:
         return True, -1, "invalid clique: empty list"
-    # 去重检查
-    if len(set(clique)) != len(clique):
-        return True, -1, "invalid clique: duplicated vertices in the list"
 
     # 尝试把节点转成 int（如果本来就是 str 的编号也兼容）
     norm_clique = []
@@ -44,6 +41,10 @@ def validation(graph, answer):
             norm_clique.append(int(x))
         except Exception:
             return True, -1, f"invalid vertex id: {x!r} is not an integer"
+
+    cset = set(norm_clique)
+    if len(cset) != len(norm_clique):
+        return True, -1, "invalid clique: duplicated vertices in the list"
 
     # ---------- 2) 规范化图为: {int: set(int,...)} ----------
     # 允许 graph 的 key/邻居是 str 或 int；允许邻居是 list/set/dict（值为权重）
@@ -100,7 +101,6 @@ def validation(graph, answer):
         return True, -1, f"invalid vertices (not in graph): {sorted(missing)}"
 
     # ---------- 4) 团检查：两两必须相连 ----------
-    cset = set(norm_clique)
     for i in range(len(norm_clique)):
         u = norm_clique[i]
         # 为了 O(1) 查询，使用 set

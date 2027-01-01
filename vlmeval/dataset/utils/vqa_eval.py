@@ -207,7 +207,9 @@ def relaxed_correctness(target: str,
     target = str(target)
     prediction_float = _to_float(prediction)
     target_float = _to_float(target)
-    if prediction_float is not None and target_float:
+    if prediction_float is not None and target_float is not None:
+        if target_float == 0:
+            return prediction_float == 0
         relative_change = abs(prediction_float - target_float) / abs(target_float)
         return relative_change <= max_relative_change
     else:

@@ -2,7 +2,8 @@
 
 import json
 import re
-from typing import Any, Dict, List, Union
+from functools import cached_property
+from typing import Any, Dict, FrozenSet, List, Union
 
 import nltk
 import nltk.data
@@ -34,19 +35,19 @@ class WordLadderEvaluator(BaseEvaluator):
     4. 找出一条有效路径，步数在指定范围内
     """
 
-    def __init__(self):
-        """初始化评估器，下载并加载英语词典"""
-        self.english_words = set()
-        try:
-            # 检查 'words' 语料库是否已经下载
-            try:
-                nltk.data.find('corpora/words')
-            except nltk.downloader.DownloadError:
-                nltk.download('words', quiet=True)
+    @cached_property
+    def english_words(self) -> FrozenSet[str]:
+        """
+        The nltk word list in lower case, downloaded on first use.
 
-            self.english_words = set(words.words())
-        except Exception:
-            pass
+        Raises a LookupError if the list is missing and cannot be downloaded: without it every
+        answer would be scored as wrong.
+        """
+        try:
+            nltk.data.find('corpora/words')
+        except LookupError:
+            nltk.download('words', quiet=True)
+        return frozenset(word.lower() for word in words.words())
 
     def prepare_prompt(self, question: str, params: Dict[str, Any]) -> str:
         """准备发送给模型的提示词"""

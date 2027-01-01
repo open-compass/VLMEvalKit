@@ -180,7 +180,7 @@ class SpatialDISE(ImageMCQDataset):
         raw = pd.read_csv(csv_path, skipinitialspace=True)
         raw.columns = [str(x).strip() for x in raw.columns]
         for col in raw.columns:
-            if raw[col].dtype == object:
+            if not pd.api.types.is_numeric_dtype(raw[col]):
                 raw[col] = raw[col].map(lambda x: x.strip() if isinstance(x, str) else x)
         tar_index = self._tar_index(dataset_root)
 

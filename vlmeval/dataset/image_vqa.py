@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import multiprocessing as mp
 import os
@@ -614,11 +615,23 @@ class MathVista(ImageBaseDataset):
 
     DEFAULT_JUDGE_MODEL = 'gpt-4o-mini'
 
+    # Keep the original hosted TSV for backward compatibility. The regenerated
+    # variant uses the bytes stored in AI4Math/MathVista without RGB conversion.
+    # Source commit date (UTC): 2024-02-11; the official data is unchanged.
     DATASET_URL = {
         'MathVista_MINI':
-        'https://opencompass.openxlab.space/utils/VLMEval/MathVista_MINI.tsv'
+        'https://opencompass.openxlab.space/utils/VLMEval/MathVista_MINI.tsv',
+        # AI4Math/MathVista@2b6ad69445fbb5695c9b165475e8decdbeb97747
+        'MathVista_MINI_rgba':
+        'https://opencompass.openxlab.space/utils/VLMEval/MathVista_MINI_2b6ad6.tsv',
     }
-    DATASET_MD5 = {'MathVista_MINI': 'f199b98e178e5a2a20e7048f5dcb0464'}
+    DATASET_MD5 = {
+        'MathVista_MINI': 'f199b98e178e5a2a20e7048f5dcb0464',
+        'MathVista_MINI_rgba': 'd5f6f330680fc41d8f8c583838a2ac41',
+    }
+
+    def get_convert_to_rgb(self, dataset):
+        return dataset != 'MathVista_MINI_rgba'
 
     def evaluate(self, eval_file, **judge_kwargs):
         if judge_kwargs.get('use_verifier', False):
@@ -699,6 +712,10 @@ class MathVista(ImageBaseDataset):
 
             detailed_result_file = get_intermediate_file_path(eval_file, '_detailed_results')
             dump(data, detailed_result_file)
+        else:
+            detailed_result_file = get_intermediate_file_path(eval_file, '_detailed_results')
+            if not osp.exists(detailed_result_file):
+                dump(data, detailed_result_file)
 
         def MathVista_acc_verifier(result_file):
             from collections import defaultdict
@@ -720,7 +737,7 @@ class MathVista(ImageBaseDataset):
                         skill_list.append(skill)
                     tot[skill] += 1
                 tot[cate] += 1
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[cate] += 1
                     for skill in skills:
@@ -761,6 +778,12 @@ class MathVerse(ImageBaseDataset):
         'https://opencompass.openxlab.space/utils/benchmarks/MathVerse/MathVerse_MINITLite.tsv',  # noqa
         'MathVerse_MINI_Text_Dominant':
         'https://opencompass.openxlab.space/utils/benchmarks/MathVerse/MathVerse_MINITDom.tsv',  # noqa
+        # Keep the hosted TSVs for backward compatibility. This variant preserves
+        # the official encoded image bytes and uses a fresh image root.
+        # Source commit date (UTC): 2025-05-15; the official images are unchanged.
+        # AI4Math/MathVerse@3bc86196678bad115a923d2851c6821dbe235939
+        'MathVerse_MINI_rgba':
+        'https://opencompass.openxlab.space/utils/VLMEval/MathVerse_3bc861.tsv',
     }
     DATASET_MD5 = {
         'MathVerse_MINI': '5017caca32b7fa110c350a1bea861b65',
@@ -770,7 +793,11 @@ class MathVerse(ImageBaseDataset):
         'MathVerse_MINI_Vision_Intensive': '01cbd35be202bb0c4873a4186a63bc19',
         'MathVerse_MINI_Text_Lite': '19e4b13bdd30b89a03b2e358bcfefa04',
         'MathVerse_MINI_Text_Dominant': '4f5cd2fa6630ea00bb11d6fde1f6fe6a',
+        'MathVerse_MINI_rgba': 'a3fc7c5db7caf86cc59e2359ec46d80f',
     }
+
+    def get_convert_to_rgb(self, dataset):
+        return dataset != 'MathVerse_MINI_rgba'
 
     # Given one data record, return the built prompt (a multi-modal message), can override
     def build_prompt(self, line):
@@ -1002,7 +1029,7 @@ class MathVision(ImageBaseDataset):
                 tot['Overall'] += 1
                 tot[cate] += 1
 
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[cate] += 1
 
@@ -1146,7 +1173,7 @@ class LENS(ImageBaseDataset):
                 tot['Overall'] += 1
                 tot[cate] += 1
 
-                if item['verifier_score'] is True:
+                if item['verifier_match'] == 1:
                     hit['Overall'] += 1
                     hit[cate] += 1
 
@@ -2121,23 +2148,32 @@ class MMVet(ImageBaseDataset):
     TYPE = 'VQA'
 
     DEFAULT_JUDGE_MODEL = 'gpt-4-turbo'
+    AGGREGATION_OPTIONS = {}
 
     DATASET_URL = {
         'MMVet':
         'https://opencompass.openxlab.space/utils/VLMEval/MMVet.tsv',
         'MMVet_Hard':
-        'https://opencompass.openxlab.space/utils/VLMEval/MMVet_Hard.tsv'
+        'https://opencompass.openxlab.space/utils/VLMEval/MMVet_Hard.tsv',
+        # Source commit date (UTC): 2024-05-31; the official images are unchanged.
+        # yuweihao/MM-Vet_data@2df56155a024929e29ebc01efe288d67eca17f62
+        'MMVet_rgba': 'https://opencompass.openxlab.space/utils/VLMEval/MMVet_2df561.tsv',
     }
     DATASET_MD5 = {
         'MMVet': '748aa6d4aa9d4de798306a63718455e3',
-        'MMVet_Hard': '63a598819a936a2e77c410a78a21ff16'
+        'MMVet_Hard': '63a598819a936a2e77c410a78a21ff16',
+        'MMVet_rgba': '2e91f6fc15288ce4b67c913fafbf8d2c',
     }
+
+    def get_convert_to_rgb(self, dataset):
+        return dataset != 'MMVet_rgba'
 
     # It returns a DataFrame
     @classmethod
     def evaluate(self, eval_file, **judge_kwargs):
         from .utils.mmvet import MMVet_acc, MMVet_auxeval
 
+        auxeval = getattr(self, 'AUXEVAL', MMVet_auxeval)
         model = judge_kwargs['model']
         storage = get_intermediate_file_path(eval_file, f'_{model}')
         tmp_file = get_intermediate_file_path(eval_file, f'_{model}', 'pkl')
@@ -2158,7 +2194,7 @@ class MMVet(ImageBaseDataset):
 
             if len(indices):
                 new_results = track_progress_rich(
-                    MMVet_auxeval,
+                    auxeval,
                     tups,
                     nproc=nproc,
                     chunksize=nproc,
@@ -2174,7 +2210,7 @@ class MMVet(ImageBaseDataset):
             data['log'] = [ans[idx]['log'] for idx in data['index']]
             dump(data, storage)
 
-        score, score_fine = MMVet_acc(storage)
+        score, score_fine = MMVet_acc(storage, **self.AGGREGATION_OPTIONS)
         score_pth = get_intermediate_file_path(storage, '_score', 'csv')
         score_fine_pth = get_intermediate_file_path(storage, '_score_fine', 'csv')
         dump(score, score_pth)
@@ -3320,42 +3356,119 @@ class TDBenchGrounding(ImageVQADataset):
 
 
 class ZEROBench(ImageVQADataset):
-    DATASET_URL = {'ZEROBench': 'https://opencompass.openxlab.space/utils/VLMEval/zerobench.tsv',
-                   'ZEROBench_sub': 'https://opencompass.openxlab.space/utils/VLMEval/zerobench_sub.tsv'}
-    DATASET_MD5 = {'ZEROBench': '600d5e89325f1dab5ad3fa2ea200cea6',
-                   'ZEROBench_sub': '2d2131bffb7f09ca099fdd0f3ad0392b'}
+    DATASET_URL = {
+        'ZEROBench': 'https://opencompass.openxlab.space/utils/VLMEval/ZEROBench.tsv',
+        'ZEROBench_v3': 'https://opencompass.openxlab.space/utils/VLMEval/ZEROBench_v3.tsv',
+        'ZEROBench_sub': 'https://opencompass.openxlab.space/utils/VLMEval/ZEROBench_sub.tsv',
+        'ZEROBench_sub_v3': 'https://opencompass.openxlab.space/utils/VLMEval/ZEROBench_sub_v3.tsv',
+    }
+    DATASET_MD5 = {
+        'ZEROBench': '5a04a75da6258dd558e89002925db456',
+        'ZEROBench_v3': 'ea980a05d8a6ad8058693aea42a3c4de',
+        'ZEROBench_sub': '7775abf7da9c85a24d42d0e4ed25c2d2',
+        'ZEROBench_sub_v3': '848347e947adcb24c28aeaaa4b5505e3',
+    }
+
+    DEFAULT_N_RUNS = 5
+    DEFAULT_JUDGE_MODEL = 'gpt-6-luna'
+    PASS_K_HIT_COL = 'Correct?'
+    PASS_K_DETAIL_FORMAT = 'csv'
 
     def evaluate(self, eval_file, **judge_kwargs):
-        data = load(eval_file).sort_values(by='index')
-        predictions = [str(x) for x in data['prediction']]
-        answers = [str(x) for x in data['answers']]
-        indexes = [str(x) for x in data['index']]
-        output_df = pd.DataFrame(columns=["Question_ID", "Ground_Truth", "Model_Output", "Correct?"])
-        for idx, (pred, ans, index) in enumerate(zip(predictions, answers, indexes)):
-            formatted_response = pred.strip()
-            # convert to lowercase
-            formatted_response = formatted_response.lower()
-            # try to extract final answer from curly braces
-            parsed_answer = ''
-            try:
-                pattern = r"\{(.*?)\}"
-                parsed_answer = re.findall(pattern, formatted_response)[-1]
-            except IndexError:
-                pass
+        """Keep exact hits, then judge unmatched full responses with ShortQA.
 
-            # evaluate via exact matching
+        Use ``model='exact_matching'`` to reproduce the original scoring.
+        Judge errors raise rather than silently becoming incorrect answers.
+        """
+        from .image_shortqa import ShortQA_auxeval
+
+        data = load(eval_file).sort_values(by='index').reset_index(drop=True)
+        judge_name = judge_kwargs.pop('model', self.DEFAULT_JUDGE_MODEL)
+        nproc = judge_kwargs.pop('nproc', 4)
+        judge_kwargs.setdefault(
+            'system_prompt',
+            'Use the reference answer as given; do not change its numbers or signs. '
+            'For ordered lists and move sequences, expand repetitions and verify the order '
+            'and count of every item. Extra or missing items are incorrect. '
+            'Return your judgment using exactly these tags: '
+            '[Begin Correctness]yes or no[End Correctness]\n'
+            '[Begin Reason]A brief explanation[End Reason]')
+        rows, tasks, keys, positions = [], [], [], []
+        for idx, line in data.iterrows():
+            pred, ans = str(line['prediction']), str(line['answers'])
+            extracted = re.findall(r'\{(.*?)\}', pred.strip().lower())
+            parsed_answer = extracted[-1] if extracted else ''
             correct = ans.strip().lower() == parsed_answer.lower()
-            # store results
-            results_row = {"Question_ID": idx,
-                           "Ground_Truth": ans,
-                           "Model_Output": pred,
-                           "Correct?": correct}
-            output_df = pd.concat([output_df, pd.DataFrame([results_row])],
-                                  ignore_index=True)
+            unavailable = pd.isna(line['prediction']) or not pred.strip() or pred.strip() == (
+                'Failed to obtain answer via API.')
+            rows.append({
+                'index': line['index'], 'Question_ID': idx, 'question': line['question'],
+                'Ground_Truth': ans, 'Model_Output': pred, 'Parsed_Answer': parsed_answer,
+                'Exact_Match': correct, 'Answer_Extracted': bool(extracted), 'Correct?': correct,
+                'judge_model': judge_name,
+                'judge_method': 'unavailable_prediction' if unavailable else 'exact_matching',
+                'judge_log': '',
+            })
+            if judge_name != 'exact_matching' and not correct and not unavailable:
+                item = line.copy()
+                item['answer'] = ans
+                item['prediction'] = pred
+                # ZeroBench references are literal strings, not serialized ShortQA lists.
+                item['answer_type'] = 'exactMatch'
+                content = json.dumps(
+                    [str(line['index']), line['question'], ans, pred, judge_kwargs['system_prompt']],
+                    ensure_ascii=False)
+                keys.append(hashlib.sha256(content.encode('utf-8')).hexdigest())
+                tasks.append(item)
+                positions.append(idx)
 
-        # compute accuracy
-        accuracy = output_df["Correct?"].mean()
-        return {"accuracy": accuracy}
+        if tasks:
+            cache_file = get_judge_cache_file(eval_file, 'shortqa_v2', judge_name)
+            cached = load_judge_cache(cache_file)
+
+            def failed(result):
+                return (not isinstance(result, dict) or result.get('hit') not in (0, 1)
+                        or result.get('log') == 'Fail to Judge')
+
+            pending = [i for i, key in enumerate(keys) if failed(cached.get(key))]
+            if pending:
+                judge = build_judge(model=judge_name, **judge_kwargs)
+                cached = run_cached_tasks(
+                    ShortQA_auxeval, [(judge, tasks[i]) for i in pending],
+                    [keys[i] for i in pending], cache_file, nproc=nproc)
+            failures = []
+            for position, key in zip(positions, keys):
+                judged = cached.get(key)
+                row = rows[position]
+                row['judge_method'] = 'llm'
+                if failed(judged):
+                    row['Correct?'] = None
+                    row['judge_log'] = 'Fail to Judge'
+                    failures.append(row['index'])
+                else:
+                    row['Correct?'] = bool(judged['hit'])
+                    row['judge_log'] = judged['log']
+            if failures:
+                dump(pd.DataFrame(rows), get_judge_detail_file(eval_file, 'shortqa_v2', judge_name, 'csv'))
+                raise RuntimeError(f'ZeroBench judge failed for {len(failures)} sample(s): {failures}')
+
+        output_df = pd.DataFrame(rows)
+        result = {"accuracy": output_df["Correct?"].mean()}
+        dump(output_df, get_judge_detail_file(eval_file, 'shortqa_v2', judge_name, 'csv'))
+        dump(result, get_judge_score_file(eval_file, judge_name, 'json'))
+        dump(output_df, get_intermediate_file_path(eval_file, '_results', 'csv'))
+        dump(d2df(result), get_intermediate_file_path(eval_file, '_acc', 'csv'))
+        return result
+
+    @classmethod
+    def report_primary_metric(cls, metrics: dict | None) -> dict:
+        if not isinstance(metrics, dict) or not metrics:
+            return {}
+
+        for key in metrics:
+            if re.fullmatch(r'pass@\d+', str(key)):
+                return {str(key): metrics[key]}
+        return super().report_primary_metric(metrics)
 
     def build_prompt(self, line):
         if isinstance(line, int):

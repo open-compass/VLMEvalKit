@@ -197,19 +197,19 @@ def maze_check(text_representation, response):
     for direction in directions:
         i, j = current_position
         if direction == "up":
-            if i > 0 and maze[i - 1][j] == ' - ':
+            if i > 0 and maze[i - 1][j] == '-':
                 return False
             i -= 2
         elif direction == "down":
-            if i < len(maze) - 1 and maze[i + 1][j] == ' - ':
+            if i < len(maze) - 1 and maze[i + 1][j] == '-':
                 return False
             i += 2
         elif direction == "left":
-            if j > 0 and maze[i][j - 1] == ' | ':
+            if j > 0 and maze[i][j - 1] == '|':
                 return False
             j -= 2
         elif direction == "right":
-            if j < len(maze[i]) - 1 and maze[i][j + 1] == ' | ':
+            if j < len(maze[i]) - 1 and maze[i][j + 1] == '|':
                 return False
             j += 2
         else:

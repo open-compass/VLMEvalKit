@@ -1,4 +1,5 @@
 import re
+import warnings
 from collections import defaultdict
 
 import pandas as pd
@@ -8,7 +9,7 @@ from vlmeval.utils import can_infer
 
 FAIL_MSG = 'Failed to obtain answer via API.'
 
-judge_prompts = '''Please act as an impartial judge and evaluate the quality of the response provided by an AI assistant to the user question displayed below. Your evaluation should consider correctness and helpfulness. You will be given a reference answer and the assistant's answer. Begin your evaluation by comparing the assistant's answer with the reference answer. Identify and correct any mistakes. Be as objective as possible. After providing your explanation, you must rate the response on a scale of 1 to 10 by strictly following this format: \"[[rating]]\", for example: \"Rating: [[5]]\".\n\n[Question]\n{question}\n\n[The Start of Reference Answer]\n{ref_answer_1}\n[The End of Reference Answer]\n\n[The Start of Assistant's Answer]\n{answer}\n[The End of Assistant's Answer]". Again, you must output a score by strictly following this format: \"[[rating]]\", for example: \"Rating: [[5]]\".''' # noqa e501
+judge_prompts = '''Please act as an impartial judge and evaluate the quality of the response provided by an AI assistant to the user question displayed below. Your evaluation should consider correctness and helpfulness. You will be given a reference answer and the assistant's answer. Begin your evaluation by comparing the assistant's answer with the reference answer. Identify and correct any mistakes. Be as objective as possible. After providing your explanation, you must rate the response on a scale of 1 to 10 by strictly following this format: \"[[rating]]\", for example: \"Rating: [[5]]\".\n\n[Question]\n{question}\n\n[The Start of Reference Answer]\n{ref_answer_1}\n[The End of Reference Answer]\n\n[The Start of Assistant's Answer]\n{answer}\n[The End of Assistant's Answer]". Again, you must output a score by strictly following this format: \"[[rating]]\", for example: \"Rating: [[5]]\".'''  # noqa e501
 
 
 def get_gpt4_ICE():
@@ -103,13 +104,18 @@ def OcrR_auxeval(model, line):
     log = ''
     retry = 5
 
-    reason_prompt = judge_prompts.format(question=line['question'], ref_answer_1=line['reasoning'], answer=line['prediction']) # noqa e501
+    reason_prompt = judge_prompts.format(question=line['question'],
+                                         ref_answer_1=line['reasoning'],
+                                         answer=line['prediction'])
     for i in range(6):
-        reason_score = model.generate(reason_prompt, temperature=i * 0.3)
-        match = re.search(r'\[\[(\d+)\]\]', reason_score)
+        response = model.generate(reason_prompt, temperature=i * 0.3)
+        match = re.search(r'\[\[([1-9]|10)\]\]', response)
         if match is not None:
+            reason_score = int(match.group(1)) / 10
             break
-    reason_score = int(match.group(1)) / 10
+    else:
+        warnings.warn('No valid OCR-Reasoning rating after 6 attempts. Assigning zero for reasoning.')
+        reason_score = 0.0
 
     if post_check(line, prefetch=True):
         res = post_check(line, prefetch=True)
