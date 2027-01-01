@@ -43,6 +43,7 @@ from .erqa import ERQADataset
 from .erqabench import ERQABench
 from .etbench import ETBench
 from .favor_bench import FavorBench
+from .finmme import FinMME
 from .flames import FlamesDataset
 from .foxbench import FoxBench
 from .gdp_pdf import GDPPDF, GDPPDFForAC
@@ -332,7 +333,7 @@ IMAGE_DATASET = [
     MathVision, LENS, MMMUDataset, OCRBench, MathVista, LLaVABench, LLaVABench_KO, VGRPBench, MMVet,  # noqa: E501
     MMVetV2,
     MTVQADataset, TableVQABench, MMLongBench, MemLens, MMLongBenchDoc, VCRDataset, MMDUDataset,
-    DUDE, DocScope, DominoBench, DisasterVQA, MMAD, TSRBench,
+    DUDE, DocScope, DominoBench, DisasterVQA, MMAD, TSRBench, FinMME,
     LongDocURL, GDPPDF,
     GDPPDFAA, GDPPDFForAC,
     SlideVQA, MUIRDataset, CCOCRDataset, GMAIMMBenchDataset, MMERealWorld,
