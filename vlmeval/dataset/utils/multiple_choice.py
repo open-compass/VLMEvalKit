@@ -1,3 +1,5 @@
+import ast
+import math
 import os.path as osp
 import random as rd
 import re
@@ -351,6 +353,93 @@ def build_choices(item):
         if ch in item and (not pd.isna(item[ch])):
             ret[ch] = item[ch]
     return ret
+
+
+_OPTION_LINE_RE = re.compile(r'^\s*(?:\(([A-Z])\)[.:]?\s*|([A-Z])[.):]\s+)(\S.*)$')
+
+
+def _clean_option_text(text):
+    text = str(text).strip()
+    return text.strip('. \n') or text
+
+
+def _parse_labeled_lines(lines):
+    parsed = {}
+    for line in lines:
+        if not isinstance(line, str):
+            continue
+        match = _OPTION_LINE_RE.match(line)
+        if not match:
+            continue
+        letter = match.group(1) or match.group(2)
+        text = _clean_option_text(match.group(3))
+        if text and letter not in parsed:
+            parsed[letter] = text
+    return parsed
+
+
+def _parse_option_column(raw_options):
+    if raw_options is None:
+        return {}
+    if isinstance(raw_options, (list, tuple)):
+        items = list(raw_options)
+    elif hasattr(raw_options, 'tolist') and not isinstance(raw_options, (str, bytes)):
+        converted = raw_options.tolist()
+        items = converted if isinstance(converted, list) else []
+    elif isinstance(raw_options, str):
+        text = raw_options.strip()
+        if not text or text.lower() == 'nan':
+            return {}
+        items = None
+        if text.startswith(('[', '(')):
+            try:
+                parsed = ast.literal_eval(text)
+            except (ValueError, SyntaxError):
+                parsed = None
+            if isinstance(parsed, (list, tuple)):
+                items = list(parsed)
+        if items is None:
+            return _parse_labeled_lines(text.splitlines())
+    else:
+        return {}
+
+    parsed = {}
+    for idx, option in enumerate(items):
+        if idx >= 26 or option is None or (isinstance(option, float) and math.isnan(option)):
+            continue
+        opt_str = str(option).strip()
+        if not opt_str:
+            continue
+        letter = chr(ord('A') + idx)
+        prefix_re = rf'^(?:\({letter}\)[.:]?\s*|{letter}[.):]\s+)(\S.*)$'
+        prefix_match = re.match(prefix_re, opt_str, re.DOTALL)
+        opt_text = _clean_option_text(prefix_match.group(1) if prefix_match else opt_str)
+        if opt_text:
+            parsed[letter] = opt_text
+    return parsed
+
+
+def populate_mcq_options(
+        input_item,
+        option_columns=('candidates', 'options'),
+        merge_columns=False,
+):
+    item = dict(input_item)
+    question = item.get('question')
+    parsed = _parse_labeled_lines(question.splitlines()[1:]) if isinstance(question, str) else {}
+    if merge_columns or not parsed:
+        for col in option_columns:
+            col_parsed = _parse_option_column(item.get(col))
+            if not col_parsed:
+                continue
+            if merge_columns:
+                for letter, text in col_parsed.items():
+                    parsed.setdefault(letter, text)
+            else:
+                parsed = col_parsed
+                break
+    item.update(parsed)
+    return item
 
 
 def prefetch_answer(item):
