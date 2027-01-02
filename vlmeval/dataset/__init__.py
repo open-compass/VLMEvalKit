@@ -12,6 +12,7 @@ from .asclepius import Asclepius
 from .audio_base import AudioBaseDataset
 from .av_speakerbench import AVSpeakerBench
 from .babyvision import BabyVision
+from .biovqa import BioVQAOCR, BioVQARelativePosition
 from .c4_bench import C4Bench
 from .CGAVCounting.cg_av_counting import CGAVCounting
 from .cgbench import (CGBench_MCQ_Grounding, CGBench_MCQ_Grounding_Mini, CGBench_OpenEnded,
@@ -365,7 +366,7 @@ IMAGE_DATASET = [
     WildprobeDataset,
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
-    VIALS, OCRMetaReasoning,
+    VIALS, OCRMetaReasoning, BioVQAOCR, BioVQARelativePosition,
 ]
 
 # add by EASI team
