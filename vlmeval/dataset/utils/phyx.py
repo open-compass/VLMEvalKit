@@ -153,22 +153,137 @@ def safe_literal_eval(s):
         return None
 
 
-def extract_boxed_content(s):
-    start = s.find(r'\boxed{')
-    if start == -1:
+def _coerce_prediction_str(prediction):
+    if prediction is None:
+        return ''
+    if isinstance(prediction, str):
+        return prediction.strip()
+    try:
+        if pd.isna(prediction):
+            return ''
+    except (TypeError, ValueError):
+        pass
+    return str(prediction).strip()
+
+
+def _strip_choice_wrappers(text):
+    text = text.strip()
+    text = re.sub(r'\\(?:text|mathrm|mathbf|textbf|operatorname)\s*\{([^{}]*)\}', r'\1', text)
+    return text.strip().strip('$').strip()
+
+
+_MC_EXPLICIT_PATTERNS = [
+    re.compile(
+        r'\b(?:correct|final|best|right)\s+(?:answer|option|choice)[\*`_\s]*'
+        r'(?:is|would\s+be|should\s+be|:|：|=)\s*'
+        r'(?:option\s+|choice\s+)?[\*`_\(\[\s]*([A-D])(?![A-Za-z])',
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r'\b(?:the\s+)?(?:answer|option|choice)[\*`_\s]*'
+        r'(?:is|would\s+be|should\s+be|:|：|=)\s*'
+        r'(?:option\s+|choice\s+)?[\*`_\(\[\s]*([A-D])(?![A-Za-z])',
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r'(?:^|[\s\*`\(\[])(?:option\s+|choice\s+)?([A-D])(?![A-Za-z])[\*`\)\]\s]*'
+        r'is\s+(?:the\s+)?(?:correct|right|best|final)\b',
+        re.IGNORECASE,
+    ),
+]
+
+
+def _extract_mc_choice(pred):
+    if not pred:
         return None
-    content_start = start + len(r'\boxed{')
-    rest = s[content_start:]
-    depth = 0
-    for i, ch in enumerate(rest):
-        if ch == '{':
-            depth += 1
-        elif ch == '}':
-            if depth == 0:
-                return rest[:i]
-            else:
-                depth -= 1
+    boxed = extract_boxed_content(pred)
+    if boxed is not None:
+        cleaned = _strip_choice_wrappers(boxed)
+        match = re.fullmatch(r'[\(\[\s]*([A-D])[\)\]\.\s]*', cleaned, re.IGNORECASE)
+        if match:
+            return match.group(1).upper()
+
+    explicit_matches = []
+    for pattern in _MC_EXPLICIT_PATTERNS:
+        for match in pattern.finditer(pred):
+            explicit_matches.append((match.start(), match.group(1).upper()))
+    if explicit_matches:
+        explicit_matches.sort(key=lambda item: item[0])
+        return explicit_matches[-1][1]
+
+    match = re.fullmatch(r'[\*`\(\[\s]*([A-D])[\*`\)\]\.\s]*', pred.strip(), re.IGNORECASE)
+    if match:
+        return match.group(1).upper()
+
+    matches = re.findall(r'(?:^|[\s\*\(\[])([A-D]):', pred)
+    if matches:
+        return matches[-1].upper()
     return None
+
+
+def _contains_standalone_answer(pred, gt):
+    gt_stripped = gt.strip()
+    if not gt_stripped:
+        return False
+    if gt_stripped.lower() == pred.strip().lower():
+        return True
+    if re.fullmatch(r'\d+(?:\.\d+)?', gt_stripped):
+        pattern = rf'(?<![A-Za-z0-9.\-]){re.escape(gt_stripped)}(?![A-Za-z0-9.])'
+    else:
+        pattern = rf'(?<![A-Za-z0-9.]){re.escape(gt_stripped)}(?![A-Za-z0-9.])'
+    return re.search(pattern, pred) is not None
+
+
+def _parse_judge_verdict(res):
+    if isinstance(res, bool):
+        return int(res)
+    if isinstance(res, (int, float)) and res in (0, 1):
+        return int(res)
+    if isinstance(res, str):
+        stripped = res.strip()
+        if stripped == '1':
+            return 1
+        if stripped == '0':
+            return 0
+        labelled = re.findall(r'judg(?:e)?ment\s*[:：]?\s*([01])\b', res, flags=re.IGNORECASE)
+        if labelled:
+            return int(labelled[-1])
+        leading = re.match(r'^([01])\b', stripped)
+        if leading:
+            return int(leading.group(1))
+        tokens = re.findall(r'\b([01])\b', res)
+        if tokens:
+            return int(tokens[-1])
+    return None
+
+
+def extract_boxed_content(s):
+    if not isinstance(s, str):
+        return None
+    marker = r'\boxed{'
+    pos = 0
+    last_content = None
+    while True:
+        start = s.find(marker, pos)
+        if start == -1:
+            break
+        content_start = start + len(marker)
+        depth = 0
+        closed = False
+        for i in range(content_start, len(s)):
+            ch = s[i]
+            if ch == '{':
+                depth += 1
+            elif ch == '}':
+                if depth == 0:
+                    last_content = s[content_start:i]
+                    pos = i + 1
+                    closed = True
+                    break
+                depth -= 1
+        if not closed:
+            pos = content_start
+    return last_content
 
 
 def PhyX_auxeval(model, line):
@@ -176,7 +291,7 @@ def PhyX_auxeval(model, line):
     retry = 5
 
     gt_answer = str(line['answer'])
-    prediction = line['prediction']
+    prediction = _coerce_prediction_str(line['prediction'])
 
     # try extract final answer using re rules
     tmp = PhyX_process_line(line)
@@ -200,11 +315,11 @@ def PhyX_auxeval(model, line):
             log += f'Try {i}: answer and prediction are {gt_answer} and {prediction}, failed to compare.\n'
         else:
             log += 'Compared at semantic level. '
-            # print(res)
-            if "1" in res or 1 == res:
+            verdict = _parse_judge_verdict(res)
+            if verdict == 1:
                 log += "Semantic equal via LLM."
                 return dict(log=log, res=1, extracted=prediction)
-            elif "0" in res or 0 == res:
+            elif verdict == 0:
                 log += "LLM judgement {}".format(res)
                 return dict(log=log, res=0, extracted=prediction)
     log += 'All 5 retries failed.\n'
@@ -216,7 +331,7 @@ def PhyX_auxeval_MC(model, line):
     retry = 5
 
     gt_answer = str(line['answer'])
-    prediction = line['prediction']
+    prediction = _coerce_prediction_str(line['prediction'])
 
     tmp = PhyX_process_line_MC(line)
 
@@ -243,10 +358,11 @@ def PhyX_auxeval_MC(model, line):
             log += f'Try {i}: answer and prediction are {gt_answer} and {prediction}, failed to compare.\n'
         else:
             log += 'Compared at semantic level. '
-            if "1" in res or 1 == res:
+            verdict = _parse_judge_verdict(res)
+            if verdict == 1:
                 log += "Semantic equal via LLM."
                 return dict(log=log, res=1, extracted=prediction)
-            elif "0" in res or 0 == res:
+            elif verdict == 0:
                 log += "LLM judgement {}".format(res)
                 return dict(log=log, res=0, extracted=prediction)
     log += 'All 5 retries failed.\n'
@@ -284,18 +400,18 @@ def PhyX_process_line(line):
     ret['gt'] = answers
 
     # with reasoning, extract content part
-    prediction_str = line['prediction']
+    prediction_str = _coerce_prediction_str(line['prediction'])
     with_reasoning = False
     try:
         pred_dict = safe_literal_eval(prediction_str)
         if isinstance(pred_dict, dict) and 'content' in pred_dict and pred_dict['content'] != "":
-            ret['pred'] = pred_dict['content'].strip()
+            ret['pred'] = _coerce_prediction_str(pred_dict['content'])
             with_reasoning = True
     except Exception:
         pass
 
     if not with_reasoning:
-        ret['pred'] = prediction_str.strip()
+        ret['pred'] = prediction_str
 
     if ret['pred'] == FAIL_MSG:
         ret['match'] = 0
@@ -307,21 +423,21 @@ def PhyX_process_line(line):
         boxed_answer = mapping_str(boxed_answer)
         ret["extracted"] = boxed_answer
     else:
-        pattern = r'\b(?:final\s+answer|correct\s+answer)\b[^:：]*[:：]\s*(.*?)(?=\n\n\n|\Z)'
+        pattern = (r'\b(?:final\s+answer|correct\s+answer)\b[^:：]*[:：]\s*(.*?)'
+                   r'(?=\n\s*(?:final|correct)\s+answer\b|\n\n\n|\Z)')
         flags = re.IGNORECASE | re.DOTALL
-        match = re.search(pattern, ret['pred'], flags=flags)
-        if match:
-            extracted_answer = match.group(1)
-            extracted_answer = mapping_str(extracted_answer)
+        matches = list(re.finditer(pattern, ret['pred'], flags=flags))
+        if matches:
+            extracted_answer = mapping_str(matches[-1].group(1))
             ret["extracted"] = extracted_answer
         else:
             ret["extracted"] = "SAME as predict"
 
-    if (
-        ret['gt'].strip().lower() == ret["extracted"].strip().lower()
-        or ret['gt'].strip().lower() == ret["pred"].strip().lower()
-        or ret['gt'] in ret['pred']
-    ):
+    if ret['gt'].strip().lower() == ret["extracted"].strip().lower():
+        ret['match'] = 1
+        return ret
+
+    if ret["extracted"] == "SAME as predict" and _contains_standalone_answer(ret['pred'], ret['gt']):
         ret['match'] = 1
         return ret
 
@@ -337,38 +453,19 @@ def PhyX_process_line_MC(line):
 
     ret["index"] = line["index"]
     ret['gt'] = answers
-    ret['pred'] = line['prediction'].strip()
-
-    pattern = r'\b(?:correct|answer|option|Answer|Option|Correct)\b[\s\S]*?([A-D])'
-    match = re.search(pattern, ret['pred'])
+    ret['pred'] = _coerce_prediction_str(line['prediction'])
 
     if ret['pred'] == FAIL_MSG:
         ret['match'] = 0
         ret["extracted"] = "Fail to Call API"
         return ret
 
-    if match:
-        extracted_answer = match.group(1)
-        # compare string
+    extracted_answer = _extract_mc_choice(ret['pred'])
+    if extracted_answer is not None:
         ret["extracted"] = extracted_answer
-        if ret['gt'].strip().lower() == extracted_answer.strip().lower():
-            ret['match'] = 1
-            return ret
-    else:
-        # try another match strategy
-        matches = re.findall(r'([ABCD]):', ret['pred'])
-        if matches:
-            extracted_answer = matches[-1]
-            ret["extracted"] = extracted_answer
-            if ret['gt'].strip().lower() == extracted_answer.strip().lower():
-                ret['match'] = 1
-                return ret
-        else:
-            ret["extracted"] = "SAME as predict"
+        ret['match'] = int(ret['gt'].strip().lower() == extracted_answer.strip().lower())
+        return ret
 
-    if ret['gt'] + ":" in ret['pred'] or ret['gt'] + "**" in ret['pred'] or "**" + ret['gt'] in ret['pred']:
-        ret['match'] = 1
-    else:
-        ret['match'] = 0
-
+    ret["extracted"] = "SAME as predict"
+    ret['match'] = int(ret['gt'].strip().lower() == ret['pred'].strip().lower())
     return ret
