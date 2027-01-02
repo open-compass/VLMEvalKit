@@ -11,7 +11,7 @@ import torchvision
 from PIL import Image, ImageOps
 
 from vlmeval.smp import load
-from ..utils.multiple_choice import extract_answer_from_item
+from ..utils.multiple_choice import extract_answer_from_item, populate_mcq_options
 
 
 def get_dimension_rating(data_path, category_type='subtask_type'):
@@ -62,12 +62,8 @@ def extract_characters_regex(s):
 
 
 def extract_option(model, input_item, dataset_name):
-    options = input_item['question'].split('\n')[1:]
-    for id, option in enumerate(options):
-        option_id = chr(ord('A') + id) + '.'
-        if option.find(option_id) >= 0:
-            input_item[chr(ord('A') + id)] = option[option.find(option_id) + len(option_id):].strip('. \n')
-    return extract_answer_from_item(model, input_item, dataset_name)['opt']
+    item = populate_mcq_options(input_item, ('options', ))
+    return extract_answer_from_item(model, item, dataset_name)['opt']
 
 
 def process_results(score_file, model_name):

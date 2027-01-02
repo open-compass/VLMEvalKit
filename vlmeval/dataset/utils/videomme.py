@@ -2,7 +2,7 @@ import re
 
 import numpy as np
 
-from vlmeval.dataset.utils.multiple_choice import extract_answer_from_item
+from vlmeval.dataset.utils.multiple_choice import extract_answer_from_item, populate_mcq_options
 from vlmeval.smp.file import load
 
 FAIL_MSG = 'Failed to obtain answer via API.'
@@ -119,12 +119,8 @@ def get_dimension_rating(data_path):
 
 
 def extract_option(model, input_item, dataset_name):
-    options = input_item['question'].split('\n')[1:]
-    for id, option in enumerate(options):
-        option_id = chr(ord('A') + id) + '.'
-        if option.find(option_id) >= 0:
-            input_item[chr(ord('A') + id)] = option[option.find(option_id) + len(option_id):].strip('. \n')
-    return extract_answer_from_item(model, input_item, dataset_name)['opt']
+    item = populate_mcq_options(input_item, ('candidates', 'options'))
+    return extract_answer_from_item(model, item, dataset_name)['opt']
 
 
 def extract_characters_regex(s):
