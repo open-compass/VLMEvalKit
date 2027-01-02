@@ -1,3 +1,4 @@
+from vlmeval.dataset.utils.megabench.scoring.common.conversions import cast_to_dict
 from vlmeval.dataset.utils.megabench.scoring.set_equality import SetEquality
 
 
@@ -12,6 +13,8 @@ class DictSetEqualityAggJaccard:
     @classmethod
     def match(cls, responses, targets) -> float:
         """Return the aggregated Jaccard index between targets and responses."""
+        responses = cast_to_dict(responses)
+        targets = cast_to_dict(targets)
         if not isinstance(responses, dict):
             return 0
 
