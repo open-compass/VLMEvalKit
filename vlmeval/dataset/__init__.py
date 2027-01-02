@@ -171,6 +171,7 @@ from .text_mcq import CustomTextMCQDataset, MedXpertQAText, TextMCQDataset
 from .timelens_bench import TimeLensBench
 from .tsrbench import TSRBench
 from .uni_svg import UniSVG
+from .unistem import UniSTEMU2
 from .utils import DEBUG_MESSAGE, build_judge, extract_answer_from_item, prefetch_answer
 from .v2pbench import V2PBench
 from .vcr import VCRDataset
@@ -365,7 +366,7 @@ IMAGE_DATASET = [
     WildprobeDataset,
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
-    VIALS, OCRMetaReasoning,
+    VIALS, OCRMetaReasoning, UniSTEMU2,
 ]
 
 # add by EASI team
