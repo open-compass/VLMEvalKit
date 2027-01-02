@@ -54,6 +54,7 @@ video_models = {
 }
 
 ungrouped = {
+    "LensVLM-9B": partial(vlm.LensVLM, model_path="apple/LensVLM-9B"),
     "AKI": partial(vlm.AKI, name="AKI", ckpt_pth="Sony/AKI-4B-phi-3.5-mini"),
     "TransCore_M": partial(vlm.TransCoreM, root=TransCore_ROOT),
     "PandaGPT_13B": partial(vlm.PandaGPT, name="PandaGPT_13B", root=PandaGPT_ROOT),

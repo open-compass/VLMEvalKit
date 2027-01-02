@@ -34,6 +34,7 @@ from .janus import Janus
 from .keye_vlm import KeyeChat
 from .kimi_vl import KimiVL
 from .kosmos import Kosmos2
+from .lensvlm import LensVLM
 from .liquid import LFM2VL
 from .llama4 import llama4
 from .llama_vision import llama_vision
