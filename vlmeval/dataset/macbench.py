@@ -280,7 +280,8 @@ class MaCBench(ImageBaseDataset):
                     continue
 
                 tolarnce = line.get('relative_tolerance', None)
-                if not tolarnce:
+                # Rows without a tolerance are loaded as NaN, which is truthy.
+                if pd.isna(tolarnce) or not tolarnce:
                     tolarnce = answer * 0.01
                 else:
                     tolarnce = float(tolarnce)
