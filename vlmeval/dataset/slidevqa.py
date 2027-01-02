@@ -91,6 +91,7 @@ class SlideVQA(ImageBaseDataset):
         'XComposer2_4KHD': (1, -1),
         'MiniCPM-Llama3-V-2_5': (1, 5),
         'InternVL-Chat-V1-5': (5, 2),
+        'LensVLM-9B': (0, 1),  # Keep one image per slide for one-based read_page requests.
     }
 
     def __init__(self, dataset, model=None):

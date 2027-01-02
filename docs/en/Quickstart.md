@@ -74,6 +74,21 @@ min_pixels=256 * 28 * 28,
 max_pixels=1280 * 28 * 28,
 ```
 
+### LensVLM on SlideVQA
+
+[LensVLM-9B](https://huggingface.co/apple/LensVLM-9B) scans thumbnails and can request an original slide by its one-based page number with `read_page`. For the [native document setting](https://arxiv.org/abs/2605.07019), the adapter uses the image expansion prompts from the [LensVLM repository](https://github.com/apple-aiml-research/ml-lensvlm).
+
+Use Transformers with Qwen3.5 support (tested with 5.17.0). From the VLMEvalKit root, run inference without the external SlideVQA judge.
+
+```bash
+git clone https://github.com/apple-aiml-research/ml-lensvlm ../ml-lensvlm
+git -C ../ml-lensvlm checkout --detach 10709a7e2a80bdf971628359d47e4bd35fce3d95
+PYTHONPATH="$PWD/../ml-lensvlm${PYTHONPATH:+:$PYTHONPATH}" \
+    python run.py --model LensVLM-9B --data SLIDEVQA_MINI --mode infer
+```
+
+For the full split, use `--data SLIDEVQA`. The adapter accepts one question per document. By default, thumbnails use about one tenth of each slide's pixel area (`compression=10`). The processor caps each image at `max_pixels=4194304`. The model can generate up to `max_turns=6` turns of `max_new_tokens=2048` tokens each, including the final answer. Invalid page requests and requests on the last turn yield an empty prediction.
+
 ## Step 2. Evaluation
 
 **New!!!**  We integrated a new config system to enable more flexible evaluation settings. Check the [Document](/docs/en/ConfigSystem.md) or run `python run.py --help` for more details 🔥🔥🔥
