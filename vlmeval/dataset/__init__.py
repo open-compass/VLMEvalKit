@@ -129,6 +129,7 @@ from .omnimat import OmniMat
 from .omnispatialbench import OmniSpatialBench
 from .omtgbench import OMTGBench
 from .ost_bench import OSTDataset
+from .pathopen import PathOPENMCQ, PathOPENYesNo
 from .perceptionbench import PerceptionBench
 from .plotqa import PlotQA
 from .qbench_video import QBench_Video, QBench_Video_MCQ, QBench_Video_VQA
@@ -365,7 +366,7 @@ IMAGE_DATASET = [
     WildprobeDataset,
     PerceptionBench, SUPERChemDataset, C4Bench, ActiveVisionDataset, E3VQA,
     MVHBench,
-    VIALS, OCRMetaReasoning,
+    VIALS, OCRMetaReasoning, PathOPENMCQ, PathOPENYesNo,
 ]
 
 # add by EASI team
