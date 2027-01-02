@@ -23,6 +23,7 @@ from .chartmuseum import ChartMuseum
 from .chartqapro import ChartQAPro
 from .chartx import ChartX
 from .charxiv import CharXiv
+from .clevr import CLEVR
 from .cmmmu import CMMMU
 from .creation import CreationMMBenchDataset
 from .da2k import DA2K
@@ -351,7 +352,7 @@ IMAGE_DATASET = [
     OmniEarthMCQBench, VisFactor, OSTDataset, OCRBench_v2, TreeBench, CVQA, M4Bench,
     AyaVisionBench, TopViewRS, VLMBias, MMHELIX, MedqbenchMCQDataset, MathCanvas, MMReason,
     MedqbenchPairedDescriptionDataset, MedqbenchCaptionDataset, MedQDEGBenchDataset,
-    ChartMuseum, ChartQAPro, ReasonMap, ReasonMap_Plus,
+    ChartMuseum, ChartQAPro, CLEVR, ReasonMap, ReasonMap_Plus,
     olmOCRBench, OceanOCRBench, MATBench, VLRMBench, RefCOCODataset, RefSpatialDataset,
     RefAdvDataset,
     ERQADataset, SimpleVQA, HiPhODataset, MaCBench, WikiVQABench,
